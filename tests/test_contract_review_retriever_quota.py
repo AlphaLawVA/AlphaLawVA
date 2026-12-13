@@ -28,7 +28,7 @@ def _precedent(rank, similarity):
     return SimpleNamespace(
         rank=rank, precedent_id=f"p:{rank}", case_name="사건", case_no=f"20{rank}다1", text="판례",
         similarity=similarity, court_name=None, decision_date=None, decision_year=None,
-        case_type=None, judgment_type=None,
+        case_type=None, judgment_type=None, matched_chunks=[],
     )
 
 
@@ -40,7 +40,8 @@ class Fake:
         return self._results[:top_k]
 
 
-QUERY = ContractReviewRetrievalQuery(item_id="term-1", category="special_term", query="q")
+# 개수 제한만 보는 테스트라, 특약 효력 보조 질의가 끼어들지 않는 카테고리를 쓴다.
+QUERY = ContractReviewRetrievalQuery(item_id="term-1", category="registry_field", query="q")
 
 
 class QuotaTest(unittest.TestCase):

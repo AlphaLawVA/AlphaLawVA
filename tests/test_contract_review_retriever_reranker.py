@@ -60,7 +60,7 @@ def _precedent(rank, similarity):
     return SimpleNamespace(
         rank=rank, precedent_id=f"prec:{rank}", case_no=f"case{rank}", case_name="사건",
         text=f"판례{rank}", similarity=similarity, court_name=None, decision_date=None,
-        decision_year=None, case_type=None, judgment_type=None,
+        decision_year=None, case_type=None, judgment_type=None, matched_chunks=[],
     )
 
 
