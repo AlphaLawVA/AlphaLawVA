@@ -14,7 +14,7 @@ from __future__ import annotations
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Request, status
+from fastapi import APIRouter, Depends, Request, Response, status
 
 from api.dependencies.auth import CurrentUser
 from api.models.errors import ApiErrorResponse
@@ -88,3 +88,21 @@ def get_generation_result(
     service: GenerationResultServiceDependency,
 ) -> GenerationResultDetail:
     return service.get(current_user.user_id, result_id)
+
+
+@router.delete(
+    "/generation-results/{result_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses={
+        401: {"model": ApiErrorResponse, "description": "로그인 필요"},
+        404: {"model": ApiErrorResponse, "description": "저장 결과 없음"},
+    },
+    summary="내 저장 결과 삭제(저장 취소)",
+)
+def delete_generation_result(
+    result_id: UUID,
+    current_user: CurrentUser,
+    service: GenerationResultServiceDependency,
+) -> Response:
+    service.delete(current_user.user_id, result_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

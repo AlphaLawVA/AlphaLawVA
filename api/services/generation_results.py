@@ -63,6 +63,7 @@ class GenerationResultRepository(Protocol):
     def save(self, record: GenerationResultRecord) -> GenerationResultRecord: ...
     def list_for_user(self, user_id: UUID) -> list[GenerationResultRecord]: ...
     def get_for_user(self, user_id: UUID, result_id: UUID) -> GenerationResultRecord: ...
+    def delete_for_user(self, user_id: UUID, result_id: UUID) -> None: ...
 
 
 class InMemoryGenerationResultStore:
@@ -93,6 +94,13 @@ class InMemoryGenerationResultStore:
         if record is None or record.user_id != user_id:
             raise GenerationResultNotFoundError(str(result_id))
         return record
+
+    def delete_for_user(self, user_id: UUID, result_id: UUID) -> None:
+        with self._lock:
+            record = self._records.get(result_id)
+            if record is None or record.user_id != user_id:
+                raise GenerationResultNotFoundError(str(result_id))
+            del self._records[result_id]
 
 
 class MySqlGenerationResultStore:
@@ -206,6 +214,27 @@ class MySqlGenerationResultStore:
             raise GenerationResultNotFoundError(str(result_id))
         return _record_from_row(row)
 
+    def delete_for_user(self, user_id: UUID, result_id: UUID) -> None:
+        self._ensure_schema_ready()
+        connection = self._connect()
+        try:
+            with connection.cursor() as cursor:
+                deleted = cursor.execute(
+                    """
+                    DELETE FROM generation_results
+                    WHERE user_id = %s AND result_id = %s
+                    """,
+                    (str(user_id), str(result_id)),
+                )
+            connection.commit()
+        except Exception:
+            connection.rollback()
+            raise
+        finally:
+            connection.close()
+        if deleted == 0:
+            raise GenerationResultNotFoundError(str(result_id))
+
     def _ensure_schema_ready(self) -> None:
         if self._schema_ready:
             return
@@ -311,6 +340,11 @@ class GenerationResultService:
 
     def get(self, user_id: UUID, result_id: UUID) -> GenerationResultDetail:
         return _to_detail(self._repository.get_for_user(user_id, result_id))
+
+    def delete(self, user_id: UUID, result_id: UUID) -> None:
+        """내 보관함에서 저장한 결과를 지운다(저장 취소). 소유자가 아니면 없는 것과 같게 처리한다."""
+
+        self._repository.delete_for_user(user_id, result_id)
 
 
 def create_generation_result_store_from_env() -> GenerationResultRepository:

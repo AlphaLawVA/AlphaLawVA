@@ -84,6 +84,24 @@ class CertifiedLetterResultServiceTests(unittest.TestCase):
         with self.assertRaises(CertifiedLetterResultNotFoundError):
             self.service.get(USER_B, saved.result_id)
 
+    def test_delete_is_scoped_to_owner_and_allows_saving_again(self):
+        saved = self.service.save(USER_A, DRAFT_ID)
+
+        with self.assertRaises(CertifiedLetterResultNotFoundError):
+            self.service.delete(USER_B, saved.result_id)
+        self.assertEqual(len(self.service.list(USER_A).items), 1)
+
+        self.service.delete(USER_A, saved.result_id)
+
+        self.assertEqual(self.service.list(USER_A).items, [])
+        with self.assertRaises(CertifiedLetterResultNotFoundError):
+            self.service.get(USER_A, saved.result_id)
+        with self.assertRaises(CertifiedLetterResultNotFoundError):
+            self.service.delete(USER_A, saved.result_id)
+        # 같은 초안을 다시 저장하면 새로 저장된다(삭제하면 중복 방지 기록도 함께 지운다).
+        self.service.save(USER_A, DRAFT_ID)
+        self.assertEqual(len(self.service.list(USER_A).items), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

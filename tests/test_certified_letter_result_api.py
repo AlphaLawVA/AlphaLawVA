@@ -78,6 +78,40 @@ class CertifiedLetterResultApiTests(unittest.TestCase):
         )
         self.assertEqual(hidden_detail.status_code, 404)
 
+    def test_delete_requires_login_and_is_owner_only(self):
+        saved = self.client.post(
+            "/api/v1/certified-letter-results",
+            headers={"Authorization": "Bearer token-a"},
+            json={"draft_id": str(DRAFT_ID)},
+        ).json()
+        path = f"/api/v1/certified-letter-results/{saved['result_id']}"
+
+        self.assertEqual(self.client.delete(path).status_code, 401)
+        self.assertEqual(
+            self.client.delete(path, headers={"Authorization": "Bearer token-b"}).status_code,
+            404,
+        )
+        self.assertEqual(
+            self.client.get(path, headers={"Authorization": "Bearer token-a"}).status_code,
+            200,
+        )
+
+        deleted = self.client.delete(path, headers={"Authorization": "Bearer token-a"})
+
+        self.assertEqual(deleted.status_code, 204)
+        self.assertEqual(deleted.content, b"")
+        self.assertEqual(
+            self.client.get(path, headers={"Authorization": "Bearer token-a"}).status_code,
+            404,
+        )
+        self.assertEqual(
+            self.client.get(
+                "/api/v1/certified-letter-results",
+                headers={"Authorization": "Bearer token-a"},
+            ).json()["items"],
+            [],
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

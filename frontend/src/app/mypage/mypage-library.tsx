@@ -5,6 +5,7 @@ import { Bookmark, FileText, LoaderCircle, Trash2, X } from "lucide-react";
 import { PrecedentListItem, PrecedentModal } from "@/components/precedent-ui";
 import {
   CERTIFIED_LETTER_FOLLOW_UP_TITLES,
+  deleteSavedCertifiedLetterResult,
   getSavedCertifiedLetterResult,
   listCertifiedLetterResults,
   mapCertifiedLetterPrecedent,
@@ -14,7 +15,7 @@ import type {
   SavedCertifiedLetterSummary,
 } from "@/lib/certified-letter-api";
 import type { CaseBasis } from "@/lib/demo-types";
-import { getGenerationResult, listGenerationResults } from "@/lib/contract-api";
+import { deleteGenerationResult, getGenerationResult, listGenerationResults } from "@/lib/contract-api";
 import type {
   SavedGenerationDetail,
   SavedGenerationSummary,
@@ -61,6 +62,7 @@ export function MyPageLibrary() {
   const [favoriteFullTextLoading, setFavoriteFullTextLoading] = useState(false);
   const [favoriteComparisonLoading, setFavoriteComparisonLoading] = useState(false);
   const [deletingFavoriteId, setDeletingFavoriteId] = useState<string | null>(null);
+  const [deletingResultId, setDeletingResultId] = useState<string | null>(null);
   const [error, setError] = useState("");
 
   const favoriteGroups = useMemo(() => groupFavoritesByQuery(library.favorites), [library.favorites]);
@@ -116,6 +118,35 @@ export function MyPageLibrary() {
       setError(detailError instanceof Error ? detailError.message : "저장한 결과를 불러오지 못했습니다.");
     } finally {
       setDetailLoadingId(null);
+    }
+  }
+
+  // 저장한 계약서 검토·특약 생성·내용증명 결과를 내 보관함에서 지운다(저장 취소).
+  async function removeSavedResult(kind: "generation" | "letter", resultId: string) {
+    if (!accessToken || deletingResultId) return;
+    if (!window.confirm("저장한 결과를 내 보관함에서 지울까요? 지운 뒤에는 되돌릴 수 없습니다.")) return;
+    setError("");
+    setDeletingResultId(resultId);
+    try {
+      if (kind === "generation") {
+        await deleteGenerationResult(resultId, accessToken);
+        setLibrary((current) => ({
+          ...current,
+          generations: current.generations.filter((item) => item.result_id !== resultId),
+        }));
+        if (selectedGeneration?.result_id === resultId) setSelectedGeneration(null);
+      } else {
+        await deleteSavedCertifiedLetterResult(resultId, accessToken);
+        setLibrary((current) => ({
+          ...current,
+          letters: current.letters.filter((item) => item.result_id !== resultId),
+        }));
+        if (selectedLetter?.result_id === resultId) setSelectedLetter(null);
+      }
+    } catch (deleteError) {
+      setError(deleteError instanceof Error ? deleteError.message : "저장한 결과를 지우지 못했습니다.");
+    } finally {
+      setDeletingResultId(null);
     }
   }
 
@@ -220,7 +251,10 @@ export function MyPageLibrary() {
             <div className={styles.sectionHeading}><div><FileText size={20} /><h2 id={`${kind}-results-title`}>{heading}</h2></div><span>{items.length}건</span></div>
             {items.length === 0 ? <p className={styles.empty}>{emptyText}</p> : (
               <div className={styles.resultList}>{items.map((item) => (
-                <button className={styles.resultItem} key={item.result_id} type="button" onClick={() => void openGeneration(item.result_id)}><span><strong>{generationListTitle(item)}</strong><small>{formatDate(item.created_at)}</small></span><b>{detailLoadingId === item.result_id ? "불러오는 중" : "상세 보기"}</b></button>
+                <div className={styles.resultRow} key={item.result_id}>
+                  <button className={styles.resultItem} type="button" onClick={() => void openGeneration(item.result_id)}><span><strong>{generationListTitle(item)}</strong><small>{formatDate(item.created_at)}</small></span><b>{detailLoadingId === item.result_id ? "불러오는 중" : "상세 보기"}</b></button>
+                  <button className={styles.removeResult} type="button" aria-label="저장 취소" title="저장 취소" disabled={deletingResultId === item.result_id} onClick={() => void removeSavedResult("generation", item.result_id)}>{deletingResultId === item.result_id ? <LoaderCircle className={styles.spinner} size={18} aria-hidden="true" /> : <Trash2 size={18} aria-hidden="true" />}</button>
+                </div>
               ))}</div>
             )}
           </section>
@@ -231,7 +265,10 @@ export function MyPageLibrary() {
         <div className={styles.sectionHeading}><div><FileText size={20} /><h2 id="letter-results-title">내용증명 생성 결과</h2></div><span>{library.letters.length}건</span></div>
         {library.letters.length === 0 ? <p className={styles.empty}>아직 보관한 내용증명이 없습니다.</p> : (
           <div className={styles.resultList}>{library.letters.map((letter) => (
-            <button className={styles.resultItem} key={letter.result_id} type="button" onClick={() => void openLetter(letter.result_id)}><span><strong>{letter.title}</strong><small>{formatDate(letter.created_at)}</small></span><b>{detailLoadingId === letter.result_id ? "불러오는 중" : "상세 보기"}</b></button>
+            <div className={styles.resultRow} key={letter.result_id}>
+              <button className={styles.resultItem} type="button" onClick={() => void openLetter(letter.result_id)}><span><strong>{letter.title}</strong><small>{formatDate(letter.created_at)}</small></span><b>{detailLoadingId === letter.result_id ? "불러오는 중" : "상세 보기"}</b></button>
+              <button className={styles.removeResult} type="button" aria-label="저장 취소" title="저장 취소" disabled={deletingResultId === letter.result_id} onClick={() => void removeSavedResult("letter", letter.result_id)}>{deletingResultId === letter.result_id ? <LoaderCircle className={styles.spinner} size={18} aria-hidden="true" /> : <Trash2 size={18} aria-hidden="true" />}</button>
+            </div>
           ))}</div>
         )}
       </section>

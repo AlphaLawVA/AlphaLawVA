@@ -633,3 +633,39 @@
   color: var(--text-subtle);
   font-size: 13px;
 }
+
+/* 저장한 결과 목록 한 줄: 상세 보기 버튼과 저장 취소 버튼 */
+.resultRow {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.resultRow .resultItem {
+  width: auto;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.removeResult {
+  width: 56px;
+  flex: 0 0 56px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #fff;
+  color: #9b342a;
+  cursor: pointer;
+}
+
+.removeResult:hover:not(:disabled) {
+  border-color: #9b342a;
+}
+
+.removeResult:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}

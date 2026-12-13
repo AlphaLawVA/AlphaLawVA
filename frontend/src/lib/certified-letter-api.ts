@@ -182,6 +182,7 @@ async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
       response.status,
     );
   }
+  if (response.status === 204) return undefined as T;
   return response.json() as Promise<T>;
 }
 
@@ -224,6 +225,14 @@ export function getSavedCertifiedLetterResult(resultId: string, accessToken: str
   return apiRequest<SavedCertifiedLetterDetail>(
     `/api/v1/certified-letter-results/${encodeURIComponent(resultId)}`,
     { headers: { Authorization: `Bearer ${accessToken}` } },
+  );
+}
+
+/** 내 보관함에서 저장한 내용증명 결과를 지운다(저장 취소). */
+export function deleteSavedCertifiedLetterResult(resultId: string, accessToken: string) {
+  return apiRequest<void>(
+    `/api/v1/certified-letter-results/${encodeURIComponent(resultId)}`,
+    { method: "DELETE", headers: { Authorization: `Bearer ${accessToken}` } },
   );
 }
 

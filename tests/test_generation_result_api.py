@@ -134,6 +134,32 @@ class GenerationResultApiTests(unittest.TestCase):
             other_detail.json()["error"]["code"], "generation_result_not_found"
         )
 
+    def test_delete_requires_login_and_is_owner_only(self) -> None:
+        draft = self._draft()
+        saved = self.client.post(
+            "/api/v1/generation-results",
+            headers=AUTH_A,
+            json={"kind": "special_clause", "source_id": draft["draft_id"]},
+        ).json()
+        path = f"/api/v1/generation-results/{saved['result_id']}"
+
+        self.assertEqual(self.client.delete(path).status_code, 401)
+        other = self.client.delete(path, headers=AUTH_B)
+        self.assertEqual(other.status_code, 404)
+        self.assertEqual(other.json()["error"]["code"], "generation_result_not_found")
+        self.assertEqual(self.client.get(path, headers=AUTH_A).status_code, 200)
+
+        deleted = self.client.delete(path, headers=AUTH_A)
+
+        self.assertEqual(deleted.status_code, 204)
+        self.assertEqual(deleted.content, b"")
+        self.assertEqual(self.client.get(path, headers=AUTH_A).status_code, 404)
+        self.assertEqual(
+            self.client.get("/api/v1/generation-results", headers=AUTH_A).json()["items"],
+            [],
+        )
+        self.assertEqual(self.client.delete(path, headers=AUTH_A).status_code, 404)
+
     def test_unknown_source_is_404(self) -> None:
         response = self.client.post(
             "/api/v1/generation-results",

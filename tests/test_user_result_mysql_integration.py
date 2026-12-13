@@ -11,6 +11,7 @@ from uuid import uuid4
 from dotenv import load_dotenv
 
 from api.services.certified_letter_results import (
+    CertifiedLetterResultNotFoundError,
     CertifiedLetterResultService,
     MySqlCertifiedLetterResultStore,
 )
@@ -53,6 +54,28 @@ class UserResultMySqlIntegrationTests(unittest.TestCase):
             self.assertEqual(service.get(user_id, saved.result_id).result_id, result_id)
             self.assertEqual(len(service.list(user_id).items), 1)
             self.assertEqual(service.list(other_user_id).items, [])
+        finally:
+            self._delete_rows(store, "certified_letter_results", user_id)
+
+    def test_certified_letter_result_delete_is_owner_only(self):
+        store = MySqlCertifiedLetterResultStore(self.settings)
+        user_id = uuid4()
+        other_user_id = uuid4()
+        service = CertifiedLetterResultService(
+            FakeDraftService(), store, clock=lambda: datetime.now(UTC)
+        )
+
+        try:
+            saved = service.save(user_id, DRAFT_ID)
+            with self.assertRaises(CertifiedLetterResultNotFoundError):
+                service.delete(other_user_id, saved.result_id)
+            self.assertEqual(len(service.list(user_id).items), 1)
+
+            service.delete(user_id, saved.result_id)
+
+            self.assertEqual(service.list(user_id).items, [])
+            with self.assertRaises(CertifiedLetterResultNotFoundError):
+                service.delete(user_id, saved.result_id)
         finally:
             self._delete_rows(store, "certified_letter_results", user_id)
 

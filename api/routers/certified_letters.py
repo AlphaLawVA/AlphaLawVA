@@ -15,7 +15,7 @@ from __future__ import annotations
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Header, Request, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Header, Request, Response, status
 
 from api.models.certified_letters import (
     CertifiedLetterDraftAccepted,
@@ -164,3 +164,22 @@ def get_certified_letter_result(
     service: CertifiedLetterResultServiceDependency,
 ) -> CertifiedLetterResultDetail:
     return service.get(current_user.user_id, result_id)
+
+
+@router.delete(
+    "/certified-letter-results/{result_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses={
+        401: {"model": ApiErrorResponse, "description": "로그인 필요"},
+        404: {"model": ApiErrorResponse, "description": "저장 결과 없음"},
+        503: {"model": ApiErrorResponse, "description": "인증 서비스 사용 불가"},
+    },
+    summary="내 내용증명 저장 결과 삭제(저장 취소)",
+)
+def delete_certified_letter_result(
+    result_id: UUID,
+    current_user: CurrentUser,
+    service: CertifiedLetterResultServiceDependency,
+) -> Response:
+    service.delete(current_user.user_id, result_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

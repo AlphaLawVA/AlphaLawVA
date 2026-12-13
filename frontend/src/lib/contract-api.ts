@@ -152,6 +152,7 @@ async function requestApi<T>(path: string, init?: RequestInit): Promise<T> {
       response.status,
     );
   }
+  if (response.status === 204) return undefined as T;
   return response.json() as Promise<T>;
 }
 
@@ -535,5 +536,13 @@ export function getGenerationResult(resultId: string, accessToken: string) {
   return requestApi<SavedGenerationDetail>(
     `/api/v1/generation-results/${encodeURIComponent(resultId)}`,
     { headers: { Authorization: `Bearer ${accessToken}` } },
+  );
+}
+
+/** 내 보관함에서 저장한 계약서 검토·특약 생성 결과를 지운다(저장 취소). */
+export function deleteGenerationResult(resultId: string, accessToken: string) {
+  return requestApi<void>(
+    `/api/v1/generation-results/${encodeURIComponent(resultId)}`,
+    { method: "DELETE", headers: { Authorization: `Bearer ${accessToken}` } },
   );
 }

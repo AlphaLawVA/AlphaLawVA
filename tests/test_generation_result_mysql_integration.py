@@ -63,6 +63,34 @@ class GenerationResultMySqlIntegrationTests(unittest.TestCase):
         finally:
             self._delete_rows(store, user_id)
 
+    def test_delete_is_owner_only(self):
+        store = MySqlGenerationResultStore(self.settings)
+        service = GenerationResultService(store, clock=lambda: datetime.now(UTC))
+        user_id = uuid4()
+        other_user_id = uuid4()
+        source_id = uuid4()
+        service.record(
+            kind=GenerationResultKind.SPECIAL_CLAUSE,
+            source_id=source_id,
+            title="특약 초안 1건",
+            payload={"items": [{"status": "draft_ready"}]},
+            saveable=True,
+        )
+
+        try:
+            saved = service.save(user_id, GenerationResultKind.SPECIAL_CLAUSE, source_id)
+            with self.assertRaises(GenerationResultNotFoundError):
+                service.delete(other_user_id, saved.result_id)
+            self.assertEqual(len(service.list(user_id).items), 1)
+
+            service.delete(user_id, saved.result_id)
+
+            self.assertEqual(service.list(user_id).items, [])
+            with self.assertRaises(GenerationResultNotFoundError):
+                service.delete(user_id, saved.result_id)
+        finally:
+            self._delete_rows(store, user_id)
+
     @staticmethod
     def _delete_rows(store, user_id) -> None:
         connection = store._connect()

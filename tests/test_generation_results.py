@@ -83,6 +83,34 @@ class GenerationResultServiceTests(unittest.TestCase):
             service.get(USER_B, saved.result_id)
         self.assertEqual(service.get(USER_A, saved.result_id).result_id, saved.result_id)
 
+    def test_delete_removes_only_the_owners_saved_result(self) -> None:
+        service = _service()
+        source_id = _record(service)
+        saved = service.save(USER_A, GenerationResultKind.SPECIAL_CLAUSE, source_id)
+
+        with self.assertRaises(GenerationResultNotFoundError):
+            service.delete(USER_B, saved.result_id)
+        self.assertEqual(len(service.list(USER_A).items), 1)
+
+        service.delete(USER_A, saved.result_id)
+
+        self.assertEqual(service.list(USER_A).items, [])
+        with self.assertRaises(GenerationResultNotFoundError):
+            service.get(USER_A, saved.result_id)
+
+    def test_delete_twice_reports_not_found_and_resave_creates_a_new_record(self) -> None:
+        service = _service()
+        source_id = _record(service)
+        first = service.save(USER_A, GenerationResultKind.SPECIAL_CLAUSE, source_id)
+        service.delete(USER_A, first.result_id)
+
+        with self.assertRaises(GenerationResultNotFoundError):
+            service.delete(USER_A, first.result_id)
+        again = service.save(USER_A, GenerationResultKind.SPECIAL_CLAUSE, source_id)
+
+        self.assertNotEqual(again.result_id, first.result_id)
+        self.assertEqual(len(service.list(USER_A).items), 1)
+
     def test_other_user_can_save_same_source_separately(self) -> None:
         service = _service()
         source_id = _record(service)

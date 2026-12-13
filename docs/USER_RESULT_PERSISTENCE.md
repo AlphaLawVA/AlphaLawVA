@@ -78,6 +78,11 @@ All routes below require a valid Supabase bearer token.
 - `POST /api/v1/certified-letter-results`
 - `GET /api/v1/certified-letter-results`
 - `GET /api/v1/certified-letter-results/{result_id}`
+- `DELETE /api/v1/certified-letter-results/{result_id}` (cancel a saved result; `204`, `404` for another user's or a missing result)
+- `POST /api/v1/generation-results` (contract review / special clause)
+- `GET /api/v1/generation-results`
+- `GET /api/v1/generation-results/{result_id}`
+- `DELETE /api/v1/generation-results/{result_id}` (cancel a saved result; `204`, `404` for another user's or a missing result)
 - `POST /api/v1/precedent-favorites`
 - `GET /api/v1/precedent-favorites`
 - `GET /api/v1/precedent-favorites/{favorite_id}`
