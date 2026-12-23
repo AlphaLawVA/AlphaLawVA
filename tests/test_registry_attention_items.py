@@ -11,7 +11,7 @@ After:
 """
 
 import unittest
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 from uuid import uuid4
 
 from api.models.contract_snapshots import ConfirmedContractSnapshot
@@ -30,7 +30,7 @@ def _confirmation() -> dict:
     return {
         "confirmed_by_user": True,
         "revision": 1,
-        "confirmed_at": datetime.now(UTC).isoformat(),
+        "confirmed_at": datetime.now(timezone.utc).isoformat(),
     }
 
 

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import os
 import unittest
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
 
@@ -45,7 +45,7 @@ class UserResultMySqlIntegrationTests(unittest.TestCase):
         service = CertifiedLetterResultService(
             FakeDraftService(),
             store,
-            clock=lambda: datetime.now(UTC),
+            clock=lambda: datetime.now(timezone.utc),
             uuid_factory=lambda: result_id,
         )
 
@@ -62,7 +62,7 @@ class UserResultMySqlIntegrationTests(unittest.TestCase):
         user_id = uuid4()
         other_user_id = uuid4()
         service = CertifiedLetterResultService(
-            FakeDraftService(), store, clock=lambda: datetime.now(UTC)
+            FakeDraftService(), store, clock=lambda: datetime.now(timezone.utc)
         )
 
         try:

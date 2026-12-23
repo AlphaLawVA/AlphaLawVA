@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import os
 import unittest
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
 
@@ -36,7 +36,7 @@ class GenerationResultMySqlIntegrationTests(unittest.TestCase):
 
     def test_round_trip_idempotency_and_user_isolation(self):
         store = MySqlGenerationResultStore(self.settings)
-        service = GenerationResultService(store, clock=lambda: datetime.now(UTC))
+        service = GenerationResultService(store, clock=lambda: datetime.now(timezone.utc))
         user_id = uuid4()
         other_user_id = uuid4()
         source_id = uuid4()
@@ -65,7 +65,7 @@ class GenerationResultMySqlIntegrationTests(unittest.TestCase):
 
     def test_delete_is_owner_only(self):
         store = MySqlGenerationResultStore(self.settings)
-        service = GenerationResultService(store, clock=lambda: datetime.now(UTC))
+        service = GenerationResultService(store, clock=lambda: datetime.now(timezone.utc))
         user_id = uuid4()
         other_user_id = uuid4()
         source_id = uuid4()

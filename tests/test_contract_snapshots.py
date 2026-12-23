@@ -11,7 +11,7 @@ After:
 """
 
 import unittest
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 from uuid import uuid4
 
 from pydantic import ValidationError
@@ -34,7 +34,7 @@ class ContractSnapshotTests(unittest.TestCase):
             "confirmation": {
                 "confirmed_by_user": True,
                 "revision": 1,
-                "confirmed_at": datetime.now(UTC).isoformat(),
+                "confirmed_at": datetime.now(timezone.utc).isoformat(),
             },
             "contract": {
                 "contract_type": contract_type,

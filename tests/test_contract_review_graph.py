@@ -11,7 +11,7 @@ After:
 """
 
 import unittest
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 from unittest.mock import patch
 from uuid import uuid4
 
@@ -118,7 +118,7 @@ class ContractReviewGraphTests(unittest.TestCase):
                 "confirmation": {
                     "confirmed_by_user": True,
                     "revision": 1,
-                    "confirmed_at": datetime.now(UTC).isoformat(),
+                    "confirmed_at": datetime.now(timezone.utc).isoformat(),
                 },
                 "contract": {
                     "contract_type": "jeonse",
@@ -158,7 +158,7 @@ class ContractReviewGraphTests(unittest.TestCase):
                 "confirmation": {
                     "confirmed_by_user": True,
                     "revision": 1,
-                    "confirmed_at": datetime.now(UTC).isoformat(),
+                    "confirmed_at": datetime.now(timezone.utc).isoformat(),
                 },
                 "issued_at": "2026-10-25T12:00:00+09:00",
                 "address": "서울특별시 다른구 다른로 2",

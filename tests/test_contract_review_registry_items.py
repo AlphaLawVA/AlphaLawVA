@@ -12,7 +12,7 @@ After:
 from __future__ import annotations
 
 import unittest
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 from uuid import uuid4
 
 from api.models.registry_snapshots import ConfirmedRegistrySnapshot
@@ -27,7 +27,7 @@ def registry(*entries):
             "confirmation": {
                 "confirmed_by_user": True,
                 "revision": 1,
-                "confirmed_at": datetime.now(UTC).isoformat(),
+                "confirmed_at": datetime.now(timezone.utc).isoformat(),
             },
             "issued_at": "2026-10-25T12:00:00+09:00",
             "address": "서울특별시 성동구 성수동",

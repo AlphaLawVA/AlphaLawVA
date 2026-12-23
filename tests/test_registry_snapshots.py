@@ -11,7 +11,7 @@ After:
 """
 
 import unittest
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 from uuid import uuid4
 
 from pydantic import ValidationError
@@ -27,7 +27,7 @@ class RegistrySnapshotTests(unittest.TestCase):
             "confirmation": {
                 "confirmed_by_user": True,
                 "revision": 1,
-                "confirmed_at": datetime.now(UTC).isoformat(),
+                "confirmed_at": datetime.now(timezone.utc).isoformat(),
             },
             "issued_at": "2026-06-26T14:17:29+09:00",
             "address": "경기도 광주시 장지동",
