@@ -10,6 +10,7 @@ After:
     - 키 유무, 경로 설정과 판례 리랭커 선택이 자동 검증됨.
 """
 
+import logging
 import os
 import tempfile
 import unittest
@@ -18,6 +19,7 @@ from unittest.mock import patch
 
 from api.services.certified_letter_configuration import (
     PROJECT_ROOT,
+    _configure_retrieval_trace_logger,
     create_certified_letter_service_from_env,
 )
 from ml.agent.certified_letter.gemini import GeminiStructuredLetterModel
@@ -27,6 +29,34 @@ from ml.rag.reranker import CrossEncoderReranker, DenseSimilarityReranker
 
 
 class CertifiedLetterConfigurationTests(unittest.TestCase):
+    def setUp(self):
+        """검색 기록은 임시 폴더에 쓰고, 테스트가 끝나면 파일을 닫고 지운다."""
+
+        log_directory = tempfile.TemporaryDirectory()
+        self.addCleanup(log_directory.cleanup)
+
+        logger = logging.getLogger("ml.agent.certified_letter.nodes")
+        original_handlers = list(logger.handlers)
+        original_level = logger.level
+
+        def restore_logger():
+            for handler in list(logger.handlers):
+                if handler not in original_handlers:
+                    logger.removeHandler(handler)
+                    handler.close()
+            logger.setLevel(original_level)
+
+        self.addCleanup(restore_logger)
+
+        trace_log = Path(log_directory.name) / "retrieval_trace.log"
+        trace_patch = patch(
+            "api.services.certified_letter_configuration."
+            "_configure_retrieval_trace_logger",
+            side_effect=lambda _: _configure_retrieval_trace_logger(trace_log),
+        )
+        self.configure_trace_logger = trace_patch.start()
+        self.addCleanup(trace_patch.stop)
+
     def test_missing_key_or_disable_switch_keeps_service_unconfigured(self):
         with (
             patch(
@@ -284,6 +314,10 @@ class CertifiedLetterConfigurationTests(unittest.TestCase):
         self.assertEqual(
             arguments["statute_search"].retriever.model_cache,
             runtime_root / "data/statutes/models",
+        )
+        self.configure_trace_logger.assert_called_once_with(
+            runtime_root
+            / "local_data/certified_letters/logs/retrieval_trace.log"
         )
 
     def test_rejects_missing_explicit_env_file(self):

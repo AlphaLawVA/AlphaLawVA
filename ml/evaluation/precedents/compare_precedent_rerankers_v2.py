@@ -17,13 +17,17 @@ import csv
 import hashlib
 import json
 import math
-import resource
 import sys
 import time
 from collections import defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+
+try:
+    import resource
+except ImportError:  # Windows에는 resource 모듈이 없다.
+    resource = None
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 if str(PROJECT_ROOT) not in sys.path:
@@ -207,6 +211,11 @@ def percentile(values: list[float], quantile: float) -> float:
 
 
 def peak_rss_mb() -> float:
+    if resource is None:
+        import psutil
+
+        peak_bytes = psutil.Process().memory_info().peak_wset
+        return round(peak_bytes / (1024 * 1024), 2)
     raw = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
     bytes_used = raw if sys.platform == "darwin" else raw * 1024
     return round(bytes_used / (1024 * 1024), 2)
