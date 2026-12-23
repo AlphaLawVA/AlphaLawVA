@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://alphalawva.local/schema/statute_legal_term_schema_v01.json",
+  "title": "AlphaLawVA Statute Legal Term Candidate v0.1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "term",
+    "document_count",
+    "article_count",
+    "occurrence_count",
+    "sources",
+    "extraction_method",
+    "official_definitions"
+  ],
+  "properties": {
+    "term": {
+      "type": "string",
+      "minLength": 1
+    },
+    "document_count": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "article_count": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "occurrence_count": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "sources": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "law_name",
+          "article",
+          "source_id",
+          "occurrence_count",
+          "context"
+        ],
+        "properties": {
+          "law_name": { "type": "string", "minLength": 1 },
+          "article": { "type": "string", "minLength": 1 },
+          "source_id": { "type": "string", "minLength": 1 },
+          "occurrence_count": { "type": "integer", "minimum": 1 },
+          "context": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "extraction_method": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "official_definition",
+          "article_title",
+          "legal_compound_rule"
+        ]
+      }
+    },
+    "official_definitions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "definition",
+          "law_name",
+          "source_id",
+          "article"
+        ],
+        "properties": {
+          "definition": { "type": "string", "minLength": 1 },
+          "law_name": { "type": "string", "minLength": 1 },
+          "source_id": { "type": "string", "minLength": 1 },
+          "article": { "type": "string", "minLength": 1 }
+        }
+      }
+    }
+  }
+}
