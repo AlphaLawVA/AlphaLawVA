@@ -705,7 +705,7 @@ def create_kiwi_tokenizer() -> Tokenizer:
     except ImportError as error:
         raise RuntimeError(
             "Kiwi 형태소 분석기가 필요합니다. "
-            "requirements-legal-terms.txt를 설치하세요."
+            "requirements-preprocessing.txt를 설치하세요."
         ) from error
     return Kiwi()
 
