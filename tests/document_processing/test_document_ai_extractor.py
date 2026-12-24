@@ -161,6 +161,38 @@ class DocumentAiExtractorTests(unittest.TestCase):
         assert contract_date["source"]["bounding_box"]["y_min"] == 0.5
         assert "123456" not in str(extraction)
 
+    def test_unread_monthly_rent_row_stays_missing_instead_of_failing(self):
+        document = _document(
+            [
+                (1, "제1조 보증금과 차임", (0.1, 0.30, 0.5, 0.32)),
+                (1, "보증금 금 일천만원정(₩10,000,000)", (0.1, 0.35, 0.7, 0.37)),
+                (1, "제2조 임대차기간", (0.1, 0.50, 0.5, 0.52)),
+            ]
+        )
+
+        payment = extract_document_ai(document, "monthly_rent").payment
+
+        self.assertEqual(payment.deposit.value, 10_000_000)
+        for name in ("monthly_rent", "monthly_rent_payment_day", "payment_timing"):
+            with self.subTest(name=name):
+                self.assertIsNone(getattr(payment, name).value)
+                self.assertEqual(getattr(payment, name).status, "missing")
+
+    def test_read_monthly_rent_row_keeps_unspecified_payment_timing(self):
+        document = _document(
+            [
+                (1, "제1조 보증금과 차임", (0.1, 0.30, 0.5, 0.32)),
+                (1, "차임(월세) 금 오십만원정(₩500,000) 매월 5일", (0.1, 0.40, 0.8, 0.42)),
+                (1, "제2조 임대차기간", (0.1, 0.50, 0.5, 0.52)),
+            ]
+        )
+
+        payment = extract_document_ai(document, "monthly_rent").payment
+
+        self.assertEqual(payment.monthly_rent.value, 500_000)
+        self.assertEqual(payment.monthly_rent_payment_day.value, "매월 5일")
+        self.assertEqual(payment.payment_timing.value, "unspecified")
+
     def test_sale_number_and_body_share_row(self):
         lines = [
             Line("제7조", 3, (0, 0.1, 0.5, 0.12)),

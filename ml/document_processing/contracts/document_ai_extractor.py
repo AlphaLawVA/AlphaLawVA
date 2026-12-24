@@ -621,7 +621,8 @@ def payment_fields(first, contract_type, warnings):
         payment["monthly_rent_payment_day"] = field(
             f"매월 {match[1]}일" if match else None, group
         )
-        payment["payment_timing"] = field("unspecified", group)
+        # 월세 줄을 못 읽으면 근거로 남길 줄이 없으므로 다른 칸처럼 빈 값으로 둔다.
+        payment["payment_timing"] = field("unspecified" if group else None, group)
     return payment
 
 
