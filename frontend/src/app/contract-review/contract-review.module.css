@@ -475,18 +475,8 @@
   background: var(--surface);
 }
 
-.formGrid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 18px 16px;
-}
-
 .field {
   min-width: 0;
-}
-
-.fieldWide {
-  grid-column: 1 / -1;
 }
 
 .field label {
@@ -513,11 +503,6 @@
 .field select:focus {
   border-color: var(--navy);
   box-shadow: 0 0 0 3px var(--navy-soft);
-}
-
-.field .invalidInput {
-  border-color: var(--warning);
-  background: #fffaf0;
 }
 
 .fieldInvalid input {
@@ -1426,7 +1411,6 @@
   }
 
   .modeGrid,
-  .formGrid,
   .registryGrid {
     grid-template-columns: 1fr;
   }
