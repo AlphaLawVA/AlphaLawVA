@@ -28,6 +28,25 @@ class ApiErrorCode(str, Enum):
     SIMILARITY_EXPLANATION_UNAVAILABLE = "similarity_explanation_unavailable"
     PRECEDENT_DATA_UNAVAILABLE = "precedent_data_unavailable"
     SEARCH_BACKEND_UNAVAILABLE = "search_backend_unavailable"
+    CERTIFIED_LETTER_NOT_FOUND = "certified_letter_not_found"
+    CERTIFIED_LETTER_IDEMPOTENCY_CONFLICT = (
+        "certified_letter_idempotency_conflict"
+    )
+    GENERATION_SERVICE_UNAVAILABLE = "generation_service_unavailable"
+    CONTRACT_REVIEW_JOB_NOT_FOUND = "contract_review_job_not_found"
+    CONTRACT_REVIEW_IDEMPOTENCY_CONFLICT = "contract_review_idempotency_conflict"
+    SPECIAL_CLAUSE_JOB_NOT_FOUND = "special_clause_job_not_found"
+    SPECIAL_CLAUSE_IDEMPOTENCY_CONFLICT = "special_clause_idempotency_conflict"
+    SNAPSHOT_NOT_FOUND = "snapshot_not_found"
+    AUTHENTICATION_REQUIRED = "authentication_required"
+    AUTHENTICATION_SERVICE_UNAVAILABLE = "authentication_service_unavailable"
+    CERTIFIED_LETTER_RESULT_NOT_FOUND = "certified_letter_result_not_found"
+    CERTIFIED_LETTER_RESULT_NOT_READY = "certified_letter_result_not_ready"
+    GENERATION_RESULT_NOT_FOUND = "generation_result_not_found"
+    GENERATION_RESULT_SOURCE_NOT_FOUND = "generation_result_source_not_found"
+    GENERATION_RESULT_NOT_READY = "generation_result_not_ready"
+    CONTRACT_OCR_INVALID_INPUT = "contract_ocr_invalid_input"
+    CONTRACT_OCR_UNAVAILABLE = "contract_ocr_unavailable"
 
 
 class ApiErrorModel(BaseModel):
