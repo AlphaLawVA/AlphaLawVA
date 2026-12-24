@@ -184,65 +184,87 @@ def money(lines, label, warnings):
 def special_terms(lines, sale, warnings, tokens=None):
     if sale:
         start = next((item for item in lines if "제7조" in item.text), None)
-        lines = [item for item in lines if start and item.cy > start.cy]
+        lines = merge_rows([item for item in lines if start and item.cy > start.cy])
     else:
         end = next((item for item in lines if "계약을증명" in compact(item.text)), None)
         lines = [item for item in lines if end and item.cy < end.cy]
-    if not sale and tokens:
-        right = [
-            item
-            for item in lines
-            if item.box[0] > 0.45 and re.match(r"^[1-9][.]", item.text)
+        if tokens:
+            lines = split_columns(lines, tokens, warnings)
+    blocks = group_numbered_terms(lines)
+    inferred = infer_missing_numbers(blocks, warnings)
+    if [n for n, _ in blocks] != list(range(1, len(blocks) + 1)):
+        warnings.append(
+            "special_term_numbering: 특약 번호 누락/순서 이상; 원문 확인 필요"
+        )
+    return [
+        {
+            "item_order": n,
+            "original_text": joined(ls).strip(),
+            "source": source(ls),
+            **({"confidence": 0.0} if n in inferred else {}),
+        }
+        for n, ls in blocks
+        if n is not None and joined(ls).strip()
+    ]
+
+
+def split_columns(lines, tokens, warnings):
+    """좌우 2단으로 적힌 특약을 왼쪽 단, 오른쪽 단 순서로 다시 늘어놓는다."""
+    right = [
+        item
+        for item in lines
+        if item.box[0] > 0.45 and re.match(r"^[1-9][.]", item.text)
+    ]
+    if not right:
+        return lines
+    boundary = min(item.box[0] for item in right)
+    column_start = min(item.box[1] for item in right)
+    columns = [[], []]
+    for line in lines:
+        contained = [
+            token
+            for token in tokens
+            if token.page == line.page
+            and line.box[0] - 0.002 <= token.box[0]
+            and token.box[2] <= line.box[2] + 0.002
+            and line.box[1] - 0.002 <= token.cy <= line.box[3] + 0.002
         ]
-        if right:
-            boundary = min(item.box[0] for item in right)
-            column_start = min(item.box[1] for item in right)
-            columns = [[], []]
-            for line in lines:
-                contained = [
+        if (
+            line.box[0] < boundary < line.box[2]
+            and contained
+            and line.cy >= column_start
+        ):
+            for side in (0, 1):
+                group = [
                     token
-                    for token in tokens
-                    if token.page == line.page
-                    and line.box[0] - 0.002 <= token.box[0]
-                    and token.box[2] <= line.box[2] + 0.002
-                    and line.box[1] - 0.002 <= token.cy <= line.box[3] + 0.002
+                    for token in contained
+                    if (token.box[0] >= boundary) == bool(side)
                 ]
-                if (
-                    line.box[0] < boundary < line.box[2]
-                    and contained
-                    and line.cy >= column_start
-                ):
-                    for side in (0, 1):
-                        group = [
-                            token
-                            for token in contained
-                            if (token.box[0] >= boundary) == bool(side)
-                        ]
-                        if group:
-                            columns[side].append(
-                                combine(sorted(group, key=lambda t: t.box[0]))
-                            )
-                else:
-                    columns[int(line.box[0] >= boundary)].append(line)
-            lines = columns[0] + columns[1]
-            warnings.append(
-                "special_term_columns: 단어 좌표로 좌우 영역 분리; 경계 확인 필요"
-            )
-    # Read horizontally aligned number/body fragments as a row, not by top edge.
+                if group:
+                    columns[side].append(
+                        combine(sorted(group, key=lambda t: t.box[0]))
+                    )
+        else:
+            columns[int(line.box[0] >= boundary)].append(line)
+    warnings.append(
+        "special_term_columns: 단어 좌표로 좌우 영역 분리; 경계 확인 필요"
+    )
+    return columns[0] + columns[1]
+
+
+def merge_rows(lines):
+    """Read horizontally aligned number/body fragments as a row, not by top edge."""
     pending = list(lines)
-    physical_rows = []
+    rows = []
     while pending:
         group = row(pending, pending[0])
-        bounds = source(group)["bounding_box"]
-        physical_rows.append(
-            Line(
-                joined(group),
-                group[0].page,
-                tuple(bounds[k] for k in ("x_min", "y_min", "x_max", "y_max")),
-            )
-        )
+        rows.append(combine(group))
         pending = [item for item in pending if item not in group]
-    lines = physical_rows if sale else lines
+    return rows
+
+
+def group_numbered_terms(lines):
+    """번호로 시작하는 줄마다 끊어 (번호, 줄 목록)으로 묶는다. 못 읽은 번호는 None이다."""
     blocks = []
     active = []
     number = None
@@ -271,17 +293,24 @@ def special_terms(lines, sale, warnings, tokens=None):
             active.append(line)
     if active:
         blocks.append((number, active))
+    return blocks
+
+
+def infer_missing_numbers(blocks, warnings):
+    """앞뒤 번호 사이에 낀 못 읽은 번호를 blocks에 채우고, 추정한 번호를 돌려준다."""
+    inferred = set()
     for index, (item_number, item_lines) in enumerate(blocks):
         if item_number is not None:
             continue
         previous = blocks[index - 1][0] if index else None
         following = blocks[index + 1][0] if index + 1 < len(blocks) else None
         if previous is not None and following == previous + 2:
-            inferred = previous + 1
-            blocks[index] = (inferred, item_lines)
+            number = previous + 1
+            blocks[index] = (number, item_lines)
+            inferred.add(number)
             warnings.append(
                 "special_term_inferred_order: "
-                f"번호 판독 실패 항목을 {inferred}번 후보로 보존; 원문="
+                f"번호 판독 실패 항목을 {number}번 후보로 보존; 원문="
                 + joined(item_lines)
             )
         else:
@@ -289,28 +318,7 @@ def special_terms(lines, sale, warnings, tokens=None):
                 "special_term_unassigned: 번호 판독 불가 원문="
                 + joined(item_lines)
             )
-    if [n for n, _ in blocks] != list(range(1, len(blocks) + 1)):
-        warnings.append(
-            "special_term_numbering: 특약 번호 누락/순서 이상; 원문 확인 필요"
-        )
-    return [
-        {
-            "item_order": n,
-            "original_text": joined(ls).strip(),
-            "source": source(ls),
-            **(
-                {"confidence": 0.0}
-                if any(
-                    warning.startswith("special_term_inferred_order:")
-                    and f"{n}번 후보" in warning
-                    for warning in warnings
-                )
-                else {}
-            ),
-        }
-        for n, ls in blocks
-        if n is not None and joined(ls).strip()
-    ]
+    return inferred
 
 
 def combine(lines):
