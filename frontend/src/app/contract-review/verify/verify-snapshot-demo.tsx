@@ -125,9 +125,12 @@ function VerifySnapshotContent({ allowedContractTypes, initialContractSnapshot, 
   const groupedPriorityFields = useMemo(() => groupFields(priorityFields), [priorityFields]);
   const groupedAutomaticFields = useMemo(() => groupFields(automaticFields), [automaticFields]);
 
-  // 화면을 떠나면 진행 중인 폴링을 멈춘다.
+  // 화면을 떠나면 진행 중인 폴링을 멈추고, 뒤로 왔을 때 검토 중 화면에 머물지 않게 한다.
   const reviewAbort = useRef<AbortController | null>(null);
-  useEffect(() => () => reviewAbort.current?.abort(), []);
+  useEffect(() => () => {
+    reviewAbort.current?.abort();
+    setIsSubmitting(false);
+  }, []);
 
   if (missingOcrDraft) {
     return <section className={styles.panel}><div className={styles.validationBanner} role="alert"><AlertCircle size={19} /><div><strong>OCR 확인 정보를 찾을 수 없습니다</strong><span>이전 결과 대신 업로드한 문서를 다시 인식해야 합니다.</span></div></div><div className={styles.actions}><Link className={styles.primaryButton} href="/contract-review">문서 다시 선택</Link></div></section>;
@@ -238,7 +241,7 @@ function VerifySnapshotContent({ allowedContractTypes, initialContractSnapshot, 
       setSubmissionError(
         error instanceof Error ? error.message : "계약서 검토 요청을 처리하지 못했습니다.",
       );
-    } finally {
+      // 성공하면 결과 화면이 뜰 때까지 검토 중 화면을 유지하고, 실패했을 때만 확인 화면으로 돌아간다.
       setIsSubmitting(false);
     }
   }
