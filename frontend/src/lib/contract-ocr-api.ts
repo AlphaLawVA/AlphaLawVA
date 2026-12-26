@@ -1,9 +1,11 @@
+import { createApiRequest } from "@/lib/api-client";
 import { contractSnapshots } from "@/lib/mock-data";
 import type { ConfirmedContractSnapshot, SnapshotField } from "@/lib/demo-types";
 
-const API_BASE_URL = (
-  process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://127.0.0.1:8000"
-).replace(/\/$/, "");
+const ocrRequest = createApiRequest({
+  offline: "OCR 서버에 연결할 수 없습니다. 서버 실행 상태를 확인해주세요.",
+  failed: "OCR 초안을 만들지 못했습니다.",
+});
 
 type OcrStatus =
   | "extracted"
@@ -81,14 +83,7 @@ export type ContractOcrDraft = {
   retention_notice: string;
 };
 
-export class ContractOcrApiError extends Error {
-  constructor(message: string, readonly status: number) {
-    super(message);
-    this.name = "ContractOcrApiError";
-  }
-}
-
-export async function createContractOcrDraft(
+export function createContractOcrDraft(
   file: File,
   contractType: "jeonse" | "monthly_rent" | "sale",
 ): Promise<ContractOcrDraft> {
@@ -96,20 +91,10 @@ export async function createContractOcrDraft(
   form.append("file", file);
   form.append("contract_type", contractType);
   form.append("provider_consent", "true");
-  let response: Response;
-  try {
-    response = await fetch(`${API_BASE_URL}/api/v1/contract-ocr-drafts`, {
-      method: "POST",
-      body: form,
-    });
-  } catch {
-    throw new ContractOcrApiError("OCR 서버에 연결할 수 없습니다. 서버 실행 상태를 확인해주세요.", 0);
-  }
-  if (!response.ok) {
-    const payload = await response.json().catch(() => null) as { error?: { message?: string } } | null;
-    throw new ContractOcrApiError(payload?.error?.message ?? "OCR 초안을 만들지 못했습니다.", response.status);
-  }
-  return response.json() as Promise<ContractOcrDraft>;
+  return ocrRequest<ContractOcrDraft>("/api/v1/contract-ocr-drafts", {
+    method: "POST",
+    body: form,
+  });
 }
 
 const KOREAN_CONTRACT_TYPES: Record<ContractOcrExtraction["contract_type"]["value"] & string, ConfirmedContractSnapshot["contractType"]> = {

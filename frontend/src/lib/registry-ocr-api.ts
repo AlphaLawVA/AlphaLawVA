@@ -1,13 +1,14 @@
+import { createApiRequest } from "@/lib/api-client";
 import type {
   ConfirmedRegistrySnapshot,
   RegistryRight,
   SnapshotField,
 } from "@/lib/demo-types";
-import { ContractOcrApiError } from "@/lib/contract-ocr-api";
 
-const API_BASE_URL = (
-  process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://127.0.0.1:8000"
-).replace(/\/$/, "");
+const ocrRequest = createApiRequest({
+  offline: "OCR 서버에 연결할 수 없습니다. 서버 실행 상태를 확인해주세요.",
+  failed: "등기사항증명서 OCR 초안을 만들지 못했습니다.",
+});
 
 type OcrSource = { page_number: number };
 
@@ -54,24 +55,14 @@ export type RegistryOcrDraft = {
   retention_notice: string;
 };
 
-export async function createRegistryOcrDraft(file: File): Promise<RegistryOcrDraft> {
+export function createRegistryOcrDraft(file: File): Promise<RegistryOcrDraft> {
   const form = new FormData();
   form.append("file", file);
   form.append("provider_consent", "true");
-  let response: Response;
-  try {
-    response = await fetch(`${API_BASE_URL}/api/v1/registry-ocr-drafts`, {
-      method: "POST",
-      body: form,
-    });
-  } catch {
-    throw new ContractOcrApiError("OCR 서버에 연결할 수 없습니다. 서버 실행 상태를 확인해주세요.", 0);
-  }
-  if (!response.ok) {
-    const payload = await response.json().catch(() => null) as { error?: { message?: string } } | null;
-    throw new ContractOcrApiError(payload?.error?.message ?? "등기사항증명서 OCR 초안을 만들지 못했습니다.", response.status);
-  }
-  return response.json() as Promise<RegistryOcrDraft>;
+  return ocrRequest<RegistryOcrDraft>("/api/v1/registry-ocr-drafts", {
+    method: "POST",
+    body: form,
+  });
 }
 
 function dateText(value: string | null | undefined) {
