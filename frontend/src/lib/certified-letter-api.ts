@@ -1,5 +1,6 @@
-import { createApiRequest } from "@/lib/api-client";
+import { createApiRequest, httpStatusOf } from "@/lib/api-client";
 import type { CaseBasis, ConfirmedContractSnapshot } from "@/lib/demo-types";
+import { pollJob } from "@/lib/job-polling";
 
 const apiRequest = createApiRequest({
   offline: "AlphaLawVA API 서버에 연결할 수 없습니다. 백엔드 실행 상태를 확인해주세요.",
@@ -160,9 +161,44 @@ export function createCertifiedLetterDraft(
   );
 }
 
-export function getCertifiedLetterDraft(draftId: string) {
+function getCertifiedLetterDraft(draftId: string) {
   return apiRequest<CertifiedLetterJobResponse>(
     `/api/v1/certified-letter-drafts/${encodeURIComponent(draftId)}`,
+  );
+}
+
+// 계약서 검토와 같은 기준으로 기다린다.
+const CERTIFIED_LETTER_SLOW_AFTER_MS = 180_000;
+const CERTIFIED_LETTER_GIVE_UP_AFTER_MS = 600_000;
+
+/**
+ * 접수한 내용증명 작업이 끝날 때까지 기다린다.
+ * 정보 부족이나 범위 밖처럼 초안 없이 끝난 작업도 돌려주므로 outcome을 확인해야 한다.
+ */
+export function waitForCertifiedLetterDraft(
+  draftId: string,
+  options: {
+    onStatus?: (status: CertifiedLetterJobResponse["status"]) => void;
+    signal?: AbortSignal;
+  } = {},
+) {
+  return pollJob(
+    async () => {
+      const job = await getCertifiedLetterDraft(draftId);
+      return {
+        status: job.status,
+        stage: null,
+        result: job.status === "completed" ? job : null,
+        error: job.error,
+      };
+    },
+    {
+      onUpdate: (snapshot) => options.onStatus?.(snapshot.status),
+      signal: options.signal,
+      slowAfterMs: CERTIFIED_LETTER_SLOW_AFTER_MS,
+      giveUpAfterMs: CERTIFIED_LETTER_GIVE_UP_AFTER_MS,
+      statusOf: httpStatusOf,
+    },
   );
 }
 
