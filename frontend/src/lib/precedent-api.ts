@@ -1,21 +1,10 @@
+import { createApiRequest } from "@/lib/api-client";
 import type { CaseBasis } from "@/lib/demo-types";
 
-const API_BASE_URL = (
-  process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://127.0.0.1:8000"
-).replace(/\/$/, "");
-
-type ApiErrorPayload = {
-  error?: {
-    message?: string;
-  };
-};
-
-export class PrecedentApiError extends Error {
-  constructor(message: string, readonly status: number) {
-    super(message);
-    this.name = "PrecedentApiError";
-  }
-}
+const apiRequest = createApiRequest({
+  offline: "판례 검색 서버에 연결할 수 없습니다. 백엔드 실행 상태를 확인해주세요.",
+  failed: "판례 정보를 불러오지 못했습니다.",
+});
 
 export type PrecedentMetadata = {
   precedent_id: string;
@@ -127,34 +116,6 @@ export type PrecedentFavoriteResponse = {
   is_favorited: boolean;
   links: PrecedentLinks;
 };
-
-async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
-  let response: Response;
-  try {
-    response = await fetch(`${API_BASE_URL}${path}`, {
-      ...init,
-      headers: {
-        "Content-Type": "application/json",
-        ...init?.headers,
-      },
-    });
-  } catch {
-    throw new PrecedentApiError(
-      "판례 검색 서버에 연결할 수 없습니다. 백엔드 실행 상태를 확인해주세요.",
-      0,
-    );
-  }
-
-  if (!response.ok) {
-    const payload = (await response.json().catch(() => null)) as ApiErrorPayload | null;
-    throw new PrecedentApiError(
-      payload?.error?.message ?? "판례 정보를 불러오지 못했습니다.",
-      response.status,
-    );
-  }
-  if (response.status === 204) return undefined as T;
-  return response.json() as Promise<T>;
-}
 
 export function searchPrecedents(query: string, limit = 10) {
   return apiRequest<PrecedentSearchResponse>("/api/v1/precedent-searches", {

@@ -13,14 +13,14 @@ from __future__ import annotations
 
 import json
 import os
-from datetime import datetime, timezone
 from pathlib import Path
-from threading import Lock
 from typing import Any
-from urllib.error import HTTPError, URLError
-from urllib.parse import quote
-from urllib.request import Request, urlopen
 
+from api.services.gemini_structured_client import (
+    DEFAULT_GEMINI_BASE_URL,
+    DEFAULT_GEMINI_MODEL,
+    GeminiStructuredClient,
+)
 from api.services.openai_chat_transport import (
     DEFAULT_LLM_MODEL,
     OpenAIChatTransport,
@@ -34,8 +34,6 @@ from ml.agent.special_clause_graph import SpecialClauseGeneration
 from precedents.precedent_config import load_env_file
 
 
-DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
-DEFAULT_GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
 # 요청 최대 10개를 한 번에 생성하면 30초를 넘기는 경우가 있어(2026-11-14 10건
 # 일괄 테스트에서 읽기 타임아웃으로 전부 실패 확인), 넉넉하게 늘린다.
 DEFAULT_TIMEOUT_SECONDS = 120.0
@@ -56,12 +54,6 @@ DEFAULT_USAGE_MANIFEST_PATH = (
     / "manifests"
     / "gemini_usage.jsonl"
 )
-
-MODEL_PRICING_USD_PER_MILLION = {
-    "gemini-2.5-flash-lite": (0.10, 0.40),
-    "gemini-3.5-flash-lite": (0.30, 2.50),
-    "gpt-6.1-terra": (1.00, 5.00),
-}
 
 OUTPUT_SCHEMA = {
     "type": "object",
@@ -200,11 +192,13 @@ source_type, title, text)입니다. 제공된 요청과 검색 근거만 사용�
 12. 지정된 JSON 스키마만 출력합니다.
 """
 
-_MANIFEST_LOCK = Lock()
 
-
-class GeminiSpecialClauseGenerator:
+class GeminiSpecialClauseGenerator(GeminiStructuredClient):
     """Gemini 구조화 출력을 특약 생성 그래프의 출력 경계에 맞춘다."""
+
+    _purpose = "특약 생성"
+    _prompt_version = PROMPT_VERSION
+    _usage_extra = {"retry_count": 0}
 
     def __init__(
         self,
@@ -217,26 +211,15 @@ class GeminiSpecialClauseGenerator:
         usage_manifest_path: Path | None = DEFAULT_USAGE_MANIFEST_PATH,
         transport: Any | None = None,
     ) -> None:
-        self._api_key = api_key.strip()
-        self._model_name = model.strip().removeprefix("models/")
-        self._base_url = base_url.strip().rstrip("/")
-        self._timeout_seconds = timeout_seconds
-        self._max_output_tokens = max_output_tokens
-        self._usage_manifest_path = usage_manifest_path
-        if not self._api_key:
-            raise ValueError("Gemini API 키는 비어 있을 수 없습니다.")
-        if not self._model_name:
-            raise ValueError("Gemini 모델명은 비어 있을 수 없습니다.")
-        if not self._base_url.startswith("https://"):
-            raise ValueError("Gemini base URL은 HTTPS 주소여야 합니다.")
-        if self._timeout_seconds <= 0 or self._max_output_tokens < 1:
-            raise ValueError("Gemini 실행 제한값이 올바르지 않습니다.")
-        # 다른 제공자(OpenAI 등) 전송 객체를 받으면 호출만 그쪽으로 보내고 나머지 검증·정규화는 그대로 쓴다.
-        self._provider = "gemini"
-        if transport is not None:
-            self._post_json = transport._post_json
-            self._thinking_config = transport._thinking_config
-            self._provider = "openai"
+        super().__init__(
+            api_key=api_key,
+            model=model,
+            base_url=base_url,
+            timeout_seconds=timeout_seconds,
+            max_output_tokens=max_output_tokens,
+            usage_manifest_path=usage_manifest_path,
+            transport=transport,
+        )
 
     def generate(
         self,
@@ -252,24 +235,11 @@ class GeminiSpecialClauseGenerator:
         payload = self._build_payload(queries, evidence, feedback)
         if not payload["items"]:
             return []
-        request_payload = {
-            "systemInstruction": {"parts": [{"text": SYSTEM_PROMPT}]},
-            "contents": [
-                {
-                    "role": "user",
-                    "parts": [
-                        {"text": json.dumps(payload, ensure_ascii=False, indent=2)}
-                    ],
-                }
-            ],
-            "generationConfig": {
-                "temperature": 0,
-                "maxOutputTokens": self._max_output_tokens,
-                "thinkingConfig": self._thinking_config(),
-                "responseMimeType": "application/json",
-                "responseJsonSchema": OUTPUT_SCHEMA,
-            },
-        }
+        request_payload = self._build_request(
+            system_prompt=SYSTEM_PROMPT,
+            payload=payload,
+            output_schema=OUTPUT_SCHEMA,
+        )
         usage = self._empty_usage()
         try:
             response = self._post_json(request_payload)
@@ -412,92 +382,6 @@ class GeminiSpecialClauseGenerator:
             needs_input=needs_input,
             evidence_source_ids=normalized_ids,
         )
-
-    def _post_json(self, payload: dict[str, Any]) -> dict[str, Any]:
-        endpoint = (
-            f"{self._base_url}/models/{quote(self._model_name, safe='-._')}:"
-            "generateContent"
-        )
-        request = Request(
-            endpoint,
-            data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
-            headers={"Content-Type": "application/json", "x-goog-api-key": self._api_key},
-            method="POST",
-        )
-        try:
-            with urlopen(request, timeout=self._timeout_seconds) as response:
-                body = response.read().decode("utf-8")
-        except HTTPError as error:
-            raise RuntimeError(f"Gemini 호출 실패: HTTP {error.code}") from error
-        except (URLError, TimeoutError) as error:
-            raise RuntimeError("Gemini 특약 생성 모델을 호출할 수 없습니다.") from error
-        parsed = json.loads(body)
-        if not isinstance(parsed, dict):
-            raise RuntimeError("Gemini 응답 객체 형식이 올바르지 않습니다.")
-        return parsed
-
-    def _thinking_config(self) -> dict[str, int | str]:
-        if self._model_name.startswith("gemini-2.5-"):
-            return {"thinkingBudget": 0}
-        return {"thinkingLevel": "minimal"}
-
-    @staticmethod
-    def _extract_text(response: dict[str, Any]) -> str:
-        candidates = response.get("candidates") or []
-        parts = (candidates[0].get("content") or {}).get("parts") if candidates else []
-        texts = [str(part.get("text")) for part in parts or [] if part.get("text")]
-        if not texts:
-            raise RuntimeError("Gemini 응답에 text part가 없습니다.")
-        return "\n".join(texts)
-
-    @staticmethod
-    def _extract_usage(response: dict[str, Any]) -> dict[str, int]:
-        usage = response.get("usageMetadata") or {}
-        input_tokens = int(usage.get("promptTokenCount") or 0)
-        output_tokens = int(usage.get("candidatesTokenCount") or 0)
-        total_tokens = int(usage.get("totalTokenCount") or 0)
-        return {
-            "input_tokens": input_tokens,
-            "output_tokens": output_tokens or max(total_tokens - input_tokens, 0),
-            "total_tokens": total_tokens,
-        }
-
-    def _record_usage(
-        self,
-        usage: dict[str, int],
-        *,
-        success: bool,
-        error_type: str | None = None,
-    ) -> None:
-        if self._usage_manifest_path is None:
-            return
-        input_price, output_price = MODEL_PRICING_USD_PER_MILLION.get(
-            self._model_name, (0.0, 0.0)
-        )
-        record = {
-            "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-            "provider": self._provider,
-            "model": self._model_name,
-            "prompt_version": PROMPT_VERSION,
-            "success": success,
-            **usage,
-            "estimated_cost_usd": round(
-                (usage["input_tokens"] * input_price + usage["output_tokens"] * output_price)
-                / 1_000_000,
-                8,
-            ),
-            "retry_count": 0,
-        }
-        if error_type:
-            record["error_type"] = error_type
-        with _MANIFEST_LOCK:
-            self._usage_manifest_path.parent.mkdir(parents=True, exist_ok=True)
-            with self._usage_manifest_path.open("a", encoding="utf-8") as file:
-                file.write(json.dumps(record, ensure_ascii=False) + "\n")
-
-    @staticmethod
-    def _empty_usage() -> dict[str, int]:
-        return {"input_tokens": 0, "output_tokens": 0, "total_tokens": 0}
 
     @staticmethod
     def _compact(value: str, limit: int) -> str:

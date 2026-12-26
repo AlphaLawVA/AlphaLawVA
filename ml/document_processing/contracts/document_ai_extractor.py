@@ -184,65 +184,87 @@ def money(lines, label, warnings):
 def special_terms(lines, sale, warnings, tokens=None):
     if sale:
         start = next((item for item in lines if "제7조" in item.text), None)
-        lines = [item for item in lines if start and item.cy > start.cy]
+        lines = merge_rows([item for item in lines if start and item.cy > start.cy])
     else:
         end = next((item for item in lines if "계약을증명" in compact(item.text)), None)
         lines = [item for item in lines if end and item.cy < end.cy]
-    if not sale and tokens:
-        right = [
-            item
-            for item in lines
-            if item.box[0] > 0.45 and re.match(r"^[1-9][.]", item.text)
+        if tokens:
+            lines = split_columns(lines, tokens, warnings)
+    blocks = group_numbered_terms(lines)
+    inferred = infer_missing_numbers(blocks, warnings)
+    if [n for n, _ in blocks] != list(range(1, len(blocks) + 1)):
+        warnings.append(
+            "special_term_numbering: 특약 번호 누락/순서 이상; 원문 확인 필요"
+        )
+    return [
+        {
+            "item_order": n,
+            "original_text": joined(ls).strip(),
+            "source": source(ls),
+            **({"confidence": 0.0} if n in inferred else {}),
+        }
+        for n, ls in blocks
+        if n is not None and joined(ls).strip()
+    ]
+
+
+def split_columns(lines, tokens, warnings):
+    """좌우 2단으로 적힌 특약을 왼쪽 단, 오른쪽 단 순서로 다시 늘어놓는다."""
+    right = [
+        item
+        for item in lines
+        if item.box[0] > 0.45 and re.match(r"^[1-9][.]", item.text)
+    ]
+    if not right:
+        return lines
+    boundary = min(item.box[0] for item in right)
+    column_start = min(item.box[1] for item in right)
+    columns = [[], []]
+    for line in lines:
+        contained = [
+            token
+            for token in tokens
+            if token.page == line.page
+            and line.box[0] - 0.002 <= token.box[0]
+            and token.box[2] <= line.box[2] + 0.002
+            and line.box[1] - 0.002 <= token.cy <= line.box[3] + 0.002
         ]
-        if right:
-            boundary = min(item.box[0] for item in right)
-            column_start = min(item.box[1] for item in right)
-            columns = [[], []]
-            for line in lines:
-                contained = [
+        if (
+            line.box[0] < boundary < line.box[2]
+            and contained
+            and line.cy >= column_start
+        ):
+            for side in (0, 1):
+                group = [
                     token
-                    for token in tokens
-                    if token.page == line.page
-                    and line.box[0] - 0.002 <= token.box[0]
-                    and token.box[2] <= line.box[2] + 0.002
-                    and line.box[1] - 0.002 <= token.cy <= line.box[3] + 0.002
+                    for token in contained
+                    if (token.box[0] >= boundary) == bool(side)
                 ]
-                if (
-                    line.box[0] < boundary < line.box[2]
-                    and contained
-                    and line.cy >= column_start
-                ):
-                    for side in (0, 1):
-                        group = [
-                            token
-                            for token in contained
-                            if (token.box[0] >= boundary) == bool(side)
-                        ]
-                        if group:
-                            columns[side].append(
-                                combine(sorted(group, key=lambda t: t.box[0]))
-                            )
-                else:
-                    columns[int(line.box[0] >= boundary)].append(line)
-            lines = columns[0] + columns[1]
-            warnings.append(
-                "special_term_columns: 단어 좌표로 좌우 영역 분리; 경계 확인 필요"
-            )
-    # Read horizontally aligned number/body fragments as a row, not by top edge.
+                if group:
+                    columns[side].append(
+                        combine(sorted(group, key=lambda t: t.box[0]))
+                    )
+        else:
+            columns[int(line.box[0] >= boundary)].append(line)
+    warnings.append(
+        "special_term_columns: 단어 좌표로 좌우 영역 분리; 경계 확인 필요"
+    )
+    return columns[0] + columns[1]
+
+
+def merge_rows(lines):
+    """Read horizontally aligned number/body fragments as a row, not by top edge."""
     pending = list(lines)
-    physical_rows = []
+    rows = []
     while pending:
         group = row(pending, pending[0])
-        bounds = source(group)["bounding_box"]
-        physical_rows.append(
-            Line(
-                joined(group),
-                group[0].page,
-                tuple(bounds[k] for k in ("x_min", "y_min", "x_max", "y_max")),
-            )
-        )
+        rows.append(combine(group))
         pending = [item for item in pending if item not in group]
-    lines = physical_rows if sale else lines
+    return rows
+
+
+def group_numbered_terms(lines):
+    """번호로 시작하는 줄마다 끊어 (번호, 줄 목록)으로 묶는다. 못 읽은 번호는 None이다."""
     blocks = []
     active = []
     number = None
@@ -271,17 +293,24 @@ def special_terms(lines, sale, warnings, tokens=None):
             active.append(line)
     if active:
         blocks.append((number, active))
+    return blocks
+
+
+def infer_missing_numbers(blocks, warnings):
+    """앞뒤 번호 사이에 낀 못 읽은 번호를 blocks에 채우고, 추정한 번호를 돌려준다."""
+    inferred = set()
     for index, (item_number, item_lines) in enumerate(blocks):
         if item_number is not None:
             continue
         previous = blocks[index - 1][0] if index else None
         following = blocks[index + 1][0] if index + 1 < len(blocks) else None
         if previous is not None and following == previous + 2:
-            inferred = previous + 1
-            blocks[index] = (inferred, item_lines)
+            number = previous + 1
+            blocks[index] = (number, item_lines)
+            inferred.add(number)
             warnings.append(
                 "special_term_inferred_order: "
-                f"번호 판독 실패 항목을 {inferred}번 후보로 보존; 원문="
+                f"번호 판독 실패 항목을 {number}번 후보로 보존; 원문="
                 + joined(item_lines)
             )
         else:
@@ -289,28 +318,7 @@ def special_terms(lines, sale, warnings, tokens=None):
                 "special_term_unassigned: 번호 판독 불가 원문="
                 + joined(item_lines)
             )
-    if [n for n, _ in blocks] != list(range(1, len(blocks) + 1)):
-        warnings.append(
-            "special_term_numbering: 특약 번호 누락/순서 이상; 원문 확인 필요"
-        )
-    return [
-        {
-            "item_order": n,
-            "original_text": joined(ls).strip(),
-            "source": source(ls),
-            **(
-                {"confidence": 0.0}
-                if any(
-                    warning.startswith("special_term_inferred_order:")
-                    and f"{n}번 후보" in warning
-                    for warning in warnings
-                )
-                else {}
-            ),
-        }
-        for n, ls in blocks
-        if n is not None and joined(ls).strip()
-    ]
+    return inferred
 
 
 def combine(lines):
@@ -467,36 +475,27 @@ def sale_articles(lines):
     return result
 
 
-def extract_document_ai(document, contract_type):
-    """Contract type is user-supplied metadata, never read from the gold answers."""
-    if contract_type not in {"jeonse", "monthly_rent", "sale"}:
-        raise ValueError("Unsupported contract type")
-    lines = load_lines(document)
-    first = [item for item in lines if item.page == 1]
-    third = [item for item in lines if item.page == 3]
-    warnings = [
-        "실험용 표준 양식 추출; 모든 값은 사용자 확인 전 상태입니다.",
-        "계약 유형은 사용자 제공 메타데이터이며 OCR 분류 성능이 아닙니다.",
-    ]
-    sale = contract_type == "sale"
+def find_line(label, pool):
+    return next(
+        (item for item in pool if compact(label) in compact(item.text)), None
+    )
 
-    def find(label, pool=first):
-        return next(
-            (item for item in pool if compact(label) in compact(item.text)), None
-        )
 
-    def date_field(pool, index=0):
-        values = dates(pool)
-        if len(values) <= index:
-            return field(None, pool)
-        # 날짜의 근거는 날짜가 적힌 행으로 좁힌다. 페이지 전체를 담으면 서로 다른 줄의
-        # 숫자가 이어 붙어 주민등록번호 검증에 오탐으로 걸린다. 행을 찾지 못한 드문 경우
-        # (날짜가 행 경계에 걸린 경우)에만 기존처럼 전달받은 줄 전체를 쓴다.
-        groups = dated_groups(pool)
-        if len(groups) > index and groups[index][0] == values[index]:
-            return field(values[index], groups[index][1])
-        return field(values[index], pool)
+def date_field(pool, index=0):
+    values = dates(pool)
+    if len(values) <= index:
+        return field(None, pool)
+    # 날짜의 근거는 날짜가 적힌 행으로 좁힌다. 페이지 전체를 담으면 서로 다른 줄의
+    # 숫자가 이어 붙어 주민등록번호 검증에 오탐으로 걸린다. 행을 찾지 못한 드문 경우
+    # (날짜가 행 경계에 걸린 경우)에만 기존처럼 전달받은 줄 전체를 쓴다.
+    groups = dated_groups(pool)
+    if len(groups) > index and groups[index][0] == values[index]:
+        return field(values[index], groups[index][1])
+    return field(values[index], pool)
 
+
+def property_fields(first, sale, warnings):
+    """1쪽에서 주소, 면적, 건물 정보를 읽는다."""
     address_line = next(
         (
             item
@@ -519,6 +518,38 @@ def extract_document_ai(document, contract_type):
         "address": field(address, [address_line]),
         "detail_address": field(detail, [address_line]),
     }
+    areas = area_fields(first, warnings)
+    if sale:
+        prop["building_area_m2"] = areas[0] if areas else field(None, [])
+    else:
+        for key, value in zip(
+            ("land_area_m2", "building_area_m2", "leased_area_m2"), areas
+        ):
+            prop[key] = value
+        structure = find_line("구조", first)
+        if structure:
+            match = re.search(
+                r"(철근콘크리트\S*)\s*(아파트|다세대주택|연립주택)", structure.text
+            )
+            if match:
+                prop["building_structure"] = field(match[1], [structure])
+                prop["building_use"] = field(match[2], [structure])
+        leased = find_line("임차할부분", first)
+        if leased:
+            group = row(first, leased)
+            match = re.search(r"(?:\d+층\s*)?(?:\d+동\s*)?\d+호\s*전부", joined(group))
+            prop["leased_part_description"] = field(match[0] if match else None, group)
+        land = find_line("토지", first)
+        if land:
+            group = row(first, land)
+            prop["land_category"] = field(
+                "대" if any(item.text.strip() == "대" for item in group) else None,
+                group,
+            )
+    return prop
+
+
+def area_fields(first, warnings):
     areas = []
     for anchor in [item for item in first if "면적" in item.text]:
         group = row(first, anchor, anchor.box[0])
@@ -543,36 +574,14 @@ def extract_document_ai(document, contract_type):
         if value is not None and re.search(r"\d+,\d{2}", compact(joined(group))):
             area_field["status"] = "ambiguous"
         areas.append(area_field)
-    if sale:
-        prop["building_area_m2"] = areas[0] if areas else field(None, [])
-    else:
-        for key, value in zip(
-            ("land_area_m2", "building_area_m2", "leased_area_m2"), areas
-        ):
-            prop[key] = value
-        structure = find("구조")
-        if structure:
-            match = re.search(
-                r"(철근콘크리트\S*)\s*(아파트|다세대주택|연립주택)", structure.text
-            )
-            if match:
-                prop["building_structure"] = field(match[1], [structure])
-                prop["building_use"] = field(match[2], [structure])
-        leased = find("임차할부분")
-        if leased:
-            group = row(first, leased)
-            match = re.search(r"(?:\d+층\s*)?(?:\d+동\s*)?\d+호\s*전부", joined(group))
-            prop["leased_part_description"] = field(match[0] if match else None, group)
-        land = find("토지")
-        if land:
-            group = row(first, land)
-            prop["land_category"] = field(
-                "대" if any(item.text.strip() == "대" for item in group) else None,
-                group,
-            )
+    return areas
 
-    start = find("제1조")
-    end = find("제2조")
+
+def payment_fields(first, contract_type, warnings):
+    """제1조와 제2조 사이에서 금액과 지급일을 읽는다."""
+    sale = contract_type == "sale"
+    start = find_line("제1조", first)
+    end = find_line("제2조", first)
     payment_lines = [
         item for item in first if start and end and start.cy < item.cy < end.cy
     ]
@@ -620,8 +629,12 @@ def extract_document_ai(document, contract_type):
         payment["monthly_rent_payment_day"] = field(
             f"매월 {match[1]}일" if match else None, group
         )
-        payment["payment_timing"] = field("unspecified", group)
+        # 월세 줄을 못 읽으면 근거로 남길 줄이 없으므로 다른 칸처럼 빈 값으로 둔다.
+        payment["payment_timing"] = field("unspecified" if group else None, group)
+    return payment
 
+
+def party_fields(first, sale):
     parties = []
     for label, role in (
         (("매도인", "seller"), ("매수인", "buyer"))
@@ -629,7 +642,7 @@ def extract_document_ai(document, contract_type):
         else (("임대인", "lessor"), ("임차인", "lessee"))
     ):
         name = None
-        anchor = find(label)
+        anchor = find_line(label, first)
         group = row(first, anchor) if anchor else []
         if sale:
             candidates = [
@@ -640,6 +653,47 @@ def extract_document_ai(document, contract_type):
             match = re.search(label + r"\s*\(\s*([가-힣]{2,4})", joined(group))
             name = match[1] if match else None
         parties.append({"role": role, "name": field(name, group)})
+    return parties
+
+
+def lease_period(first):
+    """제2조와 제3조 사이에서 임대차 시작일, 인도일, 종료일을 읽는다."""
+    end = find_line("제2조", first)
+    after = find_line("제3조", first)
+    period = [
+        item
+        for item in first
+        if end and after and end.cy - 0.009 <= item.cy < after.cy - 0.009
+    ]
+    # A missing start date must not shift the end date into the start field.
+    divider = next((item for item in period if "인도일로부터" in item.text), None)
+    before = [item for item in period if divider and item.cy < divider.cy - 0.009]
+    after_lines = [
+        item for item in period if divider and item.cy >= divider.cy - 0.009
+    ]
+    return {
+        "start_date": date_field(before),
+        "delivery_date": date_field(before),
+        "end_date": date_field(after_lines),
+    }
+
+
+def extract_document_ai(document, contract_type):
+    """Contract type is user-supplied metadata, never read from the gold answers."""
+    if contract_type not in {"jeonse", "monthly_rent", "sale"}:
+        raise ValueError("Unsupported contract type")
+    lines = load_lines(document)
+    first = [item for item in lines if item.page == 1]
+    third = [item for item in lines if item.page == 3]
+    warnings = [
+        "실험용 표준 양식 추출; 모든 값은 사용자 확인 전 상태입니다.",
+        "계약 유형은 사용자 제공 메타데이터이며 OCR 분류 성능이 아닙니다.",
+    ]
+    sale = contract_type == "sale"
+    # warnings에 쌓이는 순서가 결과에 그대로 남으므로 호출 순서를 유지한다.
+    prop = property_fields(first, sale, warnings)
+    payment = payment_fields(first, contract_type, warnings)
+    parties = party_fields(first, sale)
 
     result = {
         "contract_type": field(contract_type, first[:1]),
@@ -658,33 +712,17 @@ def extract_document_ai(document, contract_type):
     if sale:
         second = [item for item in lines if item.page == 2]
         result["articles"] = sale_articles(second)
-        registry = find("등기부등본", second)
+        registry = find_line("등기부등본", second)
         if registry and re.search(r"[✓✔☑]", registry.text):
             result["disclosures"]["registry_checked"] = field(True, [registry])
         for key, label in (
             ("ownership_transfer_date", "서류를주는날"),
             ("delivery_date", "넘겨주는날"),
         ):
-            anchor = find(label, second)
+            anchor = find_line(label, second)
             result[key] = date_field(row(second, anchor) if anchor else [])
     else:
-        after = find("제3조")
-        period = [
-            item
-            for item in first
-            if end and after and end.cy - 0.009 <= item.cy < after.cy - 0.009
-        ]
-        # A missing start date must not shift the end date into the start field.
-        divider = next((item for item in period if "인도일로부터" in item.text), None)
-        before = [item for item in period if divider and item.cy < divider.cy - 0.009]
-        after_lines = [
-            item for item in period if divider and item.cy >= divider.cy - 0.009
-        ]
-        result.update(
-            start_date=date_field(before),
-            delivery_date=date_field(before),
-            end_date=date_field(after_lines),
-        )
+        result.update(lease_period(first))
     warnings.append(
         "checkbox_review: 명시적 체크 기호 없는 선택 및 서명 여부는 자동 판정하지 않음"
     )

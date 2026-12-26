@@ -323,12 +323,7 @@ execution. The store has a TTL and an injectable interface. This intentionally
 does not provide restart durability or cross-process coordination; a persistent
 store and production job queue are later infrastructure decisions.
 
-### Running the demo
-
-The demo is an API-served page, not a standalone HTML file. Start FastAPI and
-open `http://127.0.0.1:8000/demo/certified-letter`. Opening
-`api/static/certified_letter_demo.html` with a `file://` URL cannot reach the
-relative `/api/v1` endpoints and is intentionally blocked with an explanation.
+### Running the API locally
 
 When code runs in a separate Git worktree while secrets and local vector data
 remain in the saved project checkout, point the process at that checkout's

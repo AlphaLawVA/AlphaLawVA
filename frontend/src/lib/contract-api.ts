@@ -1,3 +1,4 @@
+import { createApiRequest, httpStatusOf } from "@/lib/api-client";
 import type {
   ConfirmedContractSnapshot as DemoContractSnapshot,
   ConfirmedRegistrySnapshot as DemoRegistrySnapshot,
@@ -6,23 +7,11 @@ import type {
 import type { CaseBasis } from "@/lib/demo-types";
 import { pollJob, type JobSnapshot } from "@/lib/job-polling";
 
-const API_BASE_URL = (
-  process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://127.0.0.1:8000"
-).replace(/\/$/, "");
-
-type ApiErrorPayload = {
-  error?: {
-    message?: string;
-    field_errors?: Array<{ message?: string }>;
-  };
-};
-
-export class ContractApiError extends Error {
-  constructor(message: string, readonly status: number) {
-    super(message);
-    this.name = "ContractApiError";
-  }
-}
+const requestApi = createApiRequest({
+  offline: "계약서 검토 서버에 연결할 수 없습니다. 백엔드 실행 상태를 확인해주세요.",
+  failed: "요청을 처리하지 못했습니다.",
+  preferFieldMessage: true,
+});
 
 export type ContractReviewItem = {
   item_id: string;
@@ -125,35 +114,6 @@ export function contractEvidenceToPrecedent(evidence: ContractEvidence): CaseBas
     }],
     url: metadataText(evidence.metadata, "url") ?? "",
   };
-}
-
-async function requestApi<T>(path: string, init?: RequestInit): Promise<T> {
-  let response: Response;
-  try {
-    response = await fetch(`${API_BASE_URL}${path}`, {
-      ...init,
-      headers: {
-        "Content-Type": "application/json",
-        ...init?.headers,
-      },
-    });
-  } catch {
-    throw new ContractApiError(
-      "계약서 검토 서버에 연결할 수 없습니다. 백엔드 실행 상태를 확인해주세요.",
-      0,
-    );
-  }
-
-  if (!response.ok) {
-    const payload = (await response.json().catch(() => null)) as ApiErrorPayload | null;
-    const fieldMessage = payload?.error?.field_errors?.[0]?.message;
-    throw new ContractApiError(
-      fieldMessage ?? payload?.error?.message ?? "요청을 처리하지 못했습니다.",
-      response.status,
-    );
-  }
-  if (response.status === 204) return undefined as T;
-  return response.json() as Promise<T>;
 }
 
 function fieldMap(fields: SnapshotField[]) {
@@ -451,7 +411,7 @@ export async function createContractReview(
       ...options,
       slowAfterMs: CONTRACT_REVIEW_SLOW_AFTER_MS,
       giveUpAfterMs: CONTRACT_REVIEW_GIVE_UP_AFTER_MS,
-      statusOf: (error) => (error instanceof ContractApiError ? error.status : undefined),
+      statusOf: httpStatusOf,
     },
   );
 }
@@ -495,7 +455,7 @@ export async function generateSpecialClauseDraft(
     ...options,
     slowAfterMs: SPECIAL_CLAUSE_SLOW_AFTER_MS,
     giveUpAfterMs: SPECIAL_CLAUSE_GIVE_UP_AFTER_MS,
-    statusOf: (error) => (error instanceof ContractApiError ? error.status : undefined),
+    statusOf: httpStatusOf,
   });
 }
 

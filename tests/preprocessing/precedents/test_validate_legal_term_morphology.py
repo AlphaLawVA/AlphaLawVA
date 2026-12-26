@@ -8,13 +8,18 @@ Date: 2026-09-22
 
 import unittest
 
-from kiwipiepy import Kiwi
+try:
+    from kiwipiepy import Kiwi
+except ImportError:  # 데이터 준비용 패키지라 서비스 환경에는 없을 수 있다.
+    Kiwi = None
 
-from ml.preprocessing.precedents.validate_legal_term_morphology import (
-    validate_match_span,
-)
+if Kiwi is not None:
+    from ml.preprocessing.precedents.validate_legal_term_morphology import (
+        validate_match_span,
+    )
 
 
+@unittest.skipIf(Kiwi is None, "데이터 준비용 패키지 kiwipiepy가 필요합니다.")
 class ValidateLegalTermMorphologyTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:

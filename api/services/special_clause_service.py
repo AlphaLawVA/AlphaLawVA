@@ -42,6 +42,7 @@ from ml.agent.contract_review_graph import ContractReviewEvidenceRetriever
 from ml.agent.special_clause_graph import (
     SpecialClauseGenerator,
     SpecialClauseGraph,
+    SpecialClauseGraphResult,
     SpecialClauseScopeClassifier,
 )
 from ml.agent.stage_tracking import StageCallback
@@ -167,6 +168,40 @@ class SpecialClauseService:
         draft_id: UUID | None = None,
         on_stage: StageCallback | None = None,
     ) -> SpecialClauseDraftResponse:
+        result, evidence_status, generation_status = self._run_graph(payload, on_stage)
+        items = _draft_items(payload.requests, result)
+        all_terminal = all(item.status != "pending_generation" for item in items)
+        response = SpecialClauseDraftResponse(
+            draft_id=draft_id or uuid4(),
+            status=(
+                "completed"
+                if generation_status == GenerationStatus.GENERATED or all_terminal
+                else "pending_generation"
+            ),
+            items=items,
+            evidence=self._evidence_payload(result, items, generation_status),
+            evidence_status=evidence_status,
+            generation_status=generation_status,
+            message=(
+                "부동산 계약 특약과 관련된 요청이 아니어서 초안을 만들지 않았습니다."
+                if items and all(item.status == "out_of_scope" for item in items)
+                else self._message(evidence_status, generation_status, items)
+            ),
+            disclaimer=(
+                "이 결과는 법률 자문이나 최종 계약서가 아닙니다. 특약 초안과 "
+                "사실관계·근거 원문을 당사자가 직접 확인해야 합니다."
+            ),
+        )
+        self._record_result(response)
+        return response
+
+    def _run_graph(
+        self,
+        payload: SpecialClauseDraftRequest,
+        on_stage: StageCallback | None,
+    ) -> tuple[SpecialClauseGraphResult, EvidenceStatus, GenerationStatus]:
+        """검색과 생성을 실행하고, 실패하면 unavailable 상태로 낮춰 돌려준다."""
+
         evidence_status = EvidenceStatus.PENDING_RETRIEVAL
         generation_status = GenerationStatus.PENDING
         try:
@@ -196,55 +231,16 @@ class SpecialClauseService:
                     if result.generation_unavailable
                     else GenerationStatus.GENERATED
                 )
+        return result, evidence_status, generation_status
 
-        generations = {
-            generation.item_id: generation for generation in result.generations
-        }
-        items = []
-        for index, request_text in enumerate(payload.requests, start=1):
-            decision = result.scope_decisions.get(f"request-{index}")
-            if decision == ScopeDecision.OUT_OF_SCOPE.value:
-                items.append(
-                    SpecialClauseDraftItem(
-                        request_index=index,
-                        request_text=request_text,
-                        status="out_of_scope",
-                        reason=OUT_OF_SCOPE_MESSAGE,
-                    )
-                )
-                continue
-            if decision == ScopeDecision.NEEDS_INFORMATION.value:
-                items.append(
-                    SpecialClauseDraftItem(
-                        request_index=index,
-                        request_text=request_text,
-                        status="needs_information",
-                        needs_input=[TOO_SHORT_QUESTION],
-                    )
-                )
-                continue
-            generation = generations.get(f"request-{index}")
-            items.append(
-                SpecialClauseDraftItem(
-                    request_index=index,
-                    request_text=request_text,
-                    status=(
-                        _api_status(generation.status)
-                        if generation
-                        else "pending_generation"
-                    ),
-                    draft_text=generation.draft_text if generation else None,
-                    title=generation.title if generation else None,
-                    reason=generation.reason if generation else None,
-                    strategy=generation.strategy if generation else None,
-                    needs_input=generation.needs_input if generation else [],
-                    evidence_source_ids=(
-                        generation.evidence_source_ids if generation else []
-                    ),
-                )
-            )
-        all_terminal = all(item.status != "pending_generation" for item in items)
-        # 법령은 초안이 실제로 사용한 근거만, 판례는 생성과 분리한 관련 판례를 반환한다.
+    def _evidence_payload(
+        self,
+        result: SpecialClauseGraphResult,
+        items: list[SpecialClauseDraftItem],
+        generation_status: GenerationStatus,
+    ) -> list[dict]:
+        """법령은 초안이 실제로 사용한 근거만, 판례는 생성과 분리한 관련 판례를 반환한다."""
+
         cited = {
             (f"request-{item.request_index}", source_id)
             for item in items
@@ -257,46 +253,24 @@ class SpecialClauseService:
             or entry.source_type == "precedent"
             or (entry.item_id, entry.source_id) in cited
         ]
-        response = SpecialClauseDraftResponse(
-            draft_id=draft_id or uuid4(),
-            status=(
-                "completed"
-                if generation_status == GenerationStatus.GENERATED or all_terminal
-                else "pending_generation"
-            ),
-            items=items,
-            evidence=[
-                {
-                    "item_id": item.item_id,
-                    "source_type": item.source_type,
-                    "source_id": item.source_id,
-                    "title": item.title,
-                    "text": item.text,
-                    "rank": item.rank,
-                    "similarity": item.similarity,
-                    "metadata": enrich_precedent_evidence_metadata(
-                        source_type=item.source_type,
-                        source_id=item.source_id,
-                        metadata=item.metadata,
-                        repository=self._precedent_repository,
-                    ),
-                }
-                for item in returned_evidence
-            ],
-            evidence_status=evidence_status,
-            generation_status=generation_status,
-            message=(
-                "부동산 계약 특약과 관련된 요청이 아니어서 초안을 만들지 않았습니다."
-                if items and all(item.status == "out_of_scope" for item in items)
-                else self._message(evidence_status, generation_status, items)
-            ),
-            disclaimer=(
-                "이 결과는 법률 자문이나 최종 계약서가 아닙니다. 특약 초안과 "
-                "사실관계·근거 원문을 당사자가 직접 확인해야 합니다."
-            ),
-        )
-        self._record_result(response)
-        return response
+        return [
+            {
+                "item_id": item.item_id,
+                "source_type": item.source_type,
+                "source_id": item.source_id,
+                "title": item.title,
+                "text": item.text,
+                "rank": item.rank,
+                "similarity": item.similarity,
+                "metadata": enrich_precedent_evidence_metadata(
+                    source_type=item.source_type,
+                    source_id=item.source_id,
+                    metadata=item.metadata,
+                    repository=self._precedent_repository,
+                ),
+            }
+            for item in returned_evidence
+        ]
 
     def _record_result(self, response: SpecialClauseDraftResponse) -> None:
         if self._result_recorder is None:
@@ -332,6 +306,60 @@ class SpecialClauseService:
         if evidence_status == EvidenceStatus.UNAVAILABLE:
             return "검색 근거를 불러올 수 없어 특약 초안 생성을 진행하지 않았습니다."
         return "특약 생성 요청을 접수했습니다. 검색과 생성 모델 연결 전에는 초안을 반환하지 않습니다."
+
+
+def _draft_items(
+    requests: list[str], result: SpecialClauseGraphResult
+) -> list[SpecialClauseDraftItem]:
+    """요청마다 범위 판정과 생성 결과를 합쳐 응답 항목을 만든다."""
+
+    generations = {
+        generation.item_id: generation for generation in result.generations
+    }
+    items = []
+    for index, request_text in enumerate(requests, start=1):
+        decision = result.scope_decisions.get(f"request-{index}")
+        if decision == ScopeDecision.OUT_OF_SCOPE.value:
+            items.append(
+                SpecialClauseDraftItem(
+                    request_index=index,
+                    request_text=request_text,
+                    status="out_of_scope",
+                    reason=OUT_OF_SCOPE_MESSAGE,
+                )
+            )
+            continue
+        if decision == ScopeDecision.NEEDS_INFORMATION.value:
+            items.append(
+                SpecialClauseDraftItem(
+                    request_index=index,
+                    request_text=request_text,
+                    status="needs_information",
+                    needs_input=[TOO_SHORT_QUESTION],
+                )
+            )
+            continue
+        generation = generations.get(f"request-{index}")
+        items.append(
+            SpecialClauseDraftItem(
+                request_index=index,
+                request_text=request_text,
+                status=(
+                    _api_status(generation.status)
+                    if generation
+                    else "pending_generation"
+                ),
+                draft_text=generation.draft_text if generation else None,
+                title=generation.title if generation else None,
+                reason=generation.reason if generation else None,
+                strategy=generation.strategy if generation else None,
+                needs_input=generation.needs_input if generation else [],
+                evidence_source_ids=(
+                    generation.evidence_source_ids if generation else []
+                ),
+            )
+        )
+    return items
 
 
 def _to_job_response(job: SpecialClauseJob) -> SpecialClauseDraftJobResponse:

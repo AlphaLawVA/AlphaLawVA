@@ -414,12 +414,3 @@ export const confirmedRegistrySnapshot: ConfirmedRegistrySnapshot = {
     { id: "right-cancelled", section: "을구", rank: "2", purpose: "근저당권설정", receivedDate: "2020.08.21", holder: "베타은행", debtor: "박도윤", maximumAmount: "90,000,000원", status: "cancelled", source: { page: 1, label: "을구 2번" } },
   ],
 };
-
-// Content-proofing flow still consumes the compact field representation until its
-// real OCR response contract is connected.
-export const contractFields = confirmedContractSnapshot.fields
-  .filter((field) => ["contract-type", "contract-date", "property-address", "building-info", "leased-part", "lessor", "lessee", "deposit", "down-payment", "interim-payment", "balance", "lease-period", "special-terms"].includes(field.id))
-  .map((field) => ({ label: field.label, value: field.value, wide: field.multiline || field.value.length > 34 }));
-
-export const registryFields = confirmedRegistrySnapshot.fields
-  .map((field) => ({ label: field.label, value: field.value, wide: field.multiline || field.value.length > 34 }));

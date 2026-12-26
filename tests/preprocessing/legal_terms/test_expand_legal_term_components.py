@@ -13,18 +13,23 @@ After:
 
 import unittest
 
-from kiwipiepy import Kiwi
+try:
+    from kiwipiepy import Kiwi
+except ImportError:  # 데이터 준비용 패키지라 서비스 환경에는 없을 수 있다.
+    Kiwi = None
 
-from ml.preprocessing.legal_terms.expand_legal_term_components import (
-    build_definition_index,
-    build_expanded_rows,
-    generate_component_candidates,
-    morphology_components,
-    select_longest_non_overlapping_components,
-    select_lookup_candidates,
-)
+if Kiwi is not None:
+    from ml.preprocessing.legal_terms.expand_legal_term_components import (
+        build_definition_index,
+        build_expanded_rows,
+        generate_component_candidates,
+        morphology_components,
+        select_longest_non_overlapping_components,
+        select_lookup_candidates,
+    )
 
 
+@unittest.skipIf(Kiwi is None, "데이터 준비용 패키지 kiwipiepy가 필요합니다.")
 class ExpandLegalTermComponentsTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:

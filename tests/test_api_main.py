@@ -111,26 +111,6 @@ class ApiMainTests(unittest.TestCase):
             with self.subTest(error_type=error_type):
                 self.assertIn(error_type, app.exception_handlers)
 
-    def test_serves_precedent_search_demo(self):
-        response = TestClient(create_app(object())).get("/demo/precedent-search")
-
-        self.assertEqual(response.status_code, 200)
-        self.assertTrue(response.headers["content-type"].startswith("text/html"))
-        self.assertIn("AlphaLawVA 판례 검색", response.text)
-        self.assertIn("/api/v1/precedent-searches", response.text)
-        self.assertIn("/demo/certified-letter", response.text)
-
-    def test_serves_certified_letter_demo(self):
-        response = TestClient(create_app(object())).get("/demo/certified-letter")
-
-        self.assertEqual(response.status_code, 200)
-        self.assertTrue(response.headers["content-type"].startswith("text/html"))
-        self.assertIn("AlphaLawVA 내용증명 생성", response.text)
-        self.assertIn("/api/v1/certified-letter-drafts", response.text)
-        self.assertIn("/demo/precedent-search", response.text)
-        self.assertIn('window.location.protocol === "file:"', response.text)
-        self.assertIn("API 서버에 연결할 수 없습니다", response.text)
-
     def test_allows_local_frontend_cors_preflight(self):
         with patch.dict(
             os.environ,
