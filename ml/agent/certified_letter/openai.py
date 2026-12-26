@@ -20,9 +20,12 @@ from typing import Any
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
-from ml.agent.certified_letter.gemini import LETTER_DRAFT_SCHEMA
+from ml.agent.certified_letter.draft_format import (
+    LETTER_DRAFT_SCHEMA,
+    parse_letter_draft,
+)
 from ml.agent.certified_letter.prompts import PromptBundle
-from ml.agent.certified_letter.state import DraftPartyData, LetterDraftData
+from ml.agent.certified_letter.state import LetterDraftData
 
 
 DEFAULT_OPENAI_MODEL = "gpt-6.1-terra"
@@ -121,7 +124,7 @@ class OpenAIStructuredLetterModel:
             response_payload = self._post_json(request_payload)
             usage = self._extract_usage(response_payload)
             parsed = json.loads(self._extract_text(response_payload))
-            draft = self._parse_draft(parsed)
+            draft = parse_letter_draft(parsed, provider="OpenAI")
         except Exception as error:
             self._record_usage(
                 prompt,
@@ -192,88 +195,6 @@ class OpenAIStructuredLetterModel:
             "output_tokens": output_tokens,
             "total_tokens": total_tokens,
         }
-
-    @classmethod
-    def _parse_draft(cls, value: Any) -> LetterDraftData:
-        if not isinstance(value, dict):
-            raise ValueError("OpenAI 내용증명 응답은 객체여야 합니다.")
-        expected_keys = {
-            "title",
-            "sender",
-            "recipient",
-            "body",
-            "strategy_summary",
-            "follow_up_actions",
-            "used_statute_source_ids",
-        }
-        if set(value) != expected_keys:
-            raise ValueError("OpenAI 내용증명 응답 필드가 스키마와 일치하지 않습니다.")
-        return LetterDraftData(
-            title=cls._required_text(value["title"], "title", maximum=200),
-            sender=cls._parse_party(value["sender"], "sender"),
-            recipient=cls._parse_party(value["recipient"], "recipient"),
-            body=cls._required_text(value["body"], "body", maximum=12_000),
-            strategy_summary=cls._required_text(
-                value["strategy_summary"],
-                "strategy_summary",
-                maximum=2_000,
-            ),
-            follow_up_actions=cls._string_tuple(
-                value["follow_up_actions"],
-                "follow_up_actions",
-            ),
-            used_statute_source_ids=cls._source_id_tuple(
-                value["used_statute_source_ids"]
-            ),
-        )
-
-    @classmethod
-    def _source_id_tuple(cls, value: Any) -> tuple[str, ...]:
-        source_ids = cls._string_tuple(value, "used_statute_source_ids")
-        if len(source_ids) > 3 or len(set(source_ids)) != len(source_ids):
-            raise ValueError("OpenAI used_statute_source_ids가 올바르지 않습니다.")
-        return source_ids
-
-    @classmethod
-    def _parse_party(cls, value: Any, field: str) -> DraftPartyData:
-        if not isinstance(value, dict) or set(value) != {
-            "name",
-            "address",
-            "detail_address",
-        }:
-            raise ValueError(f"OpenAI {field} 필드가 올바르지 않습니다.")
-        detail_address = value["detail_address"]
-        if detail_address is not None:
-            detail_address = cls._required_text(
-                detail_address,
-                f"{field}.detail_address",
-                maximum=300,
-            )
-        address = value["address"]
-        if address is not None:
-            address = cls._required_text(address, f"{field}.address", maximum=300)
-        return DraftPartyData(
-            name=cls._required_text(value["name"], f"{field}.name", maximum=100),
-            address=address,
-            detail_address=detail_address,
-        )
-
-    @classmethod
-    def _string_tuple(cls, value: Any, field: str) -> tuple[str, ...]:
-        if not isinstance(value, list) or len(value) > 8:
-            raise ValueError(f"OpenAI {field} 필드가 올바르지 않습니다.")
-        return tuple(
-            cls._required_text(item, field, maximum=500) for item in value
-        )
-
-    @staticmethod
-    def _required_text(value: Any, field: str, *, maximum: int) -> str:
-        if not isinstance(value, str):
-            raise ValueError(f"OpenAI {field} 필드는 문자열이어야 합니다.")
-        normalized = value.strip()
-        if not normalized or len(normalized) > maximum:
-            raise ValueError(f"OpenAI {field} 필드 길이가 올바르지 않습니다.")
-        return normalized
 
     def _record_usage(
         self,

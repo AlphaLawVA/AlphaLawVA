@@ -21,6 +21,10 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 from uuid import uuid4
 
+from ml.agent.certified_letter.draft_format import (
+    LETTER_DRAFT_SCHEMA,
+    parse_letter_draft,
+)
 from ml.agent.certified_letter.gemini import (
     DEFAULT_GEMINI_MODEL,
     DEFAULT_MAX_OUTPUT_TOKENS,
@@ -94,8 +98,9 @@ class AnthropicStructuredLetterModel(GeminiStructuredLetterModel):
                 )
                 response_payload = self._post_json(self._request_payload(prompt))
                 usage = self._extract_usage(response_payload)
-                draft = self._parse_draft(
-                    json.loads(self._extract_text(response_payload))
+                draft = parse_letter_draft(
+                    json.loads(self._extract_text(response_payload)),
+                    provider="Claude",
                 )
             except json.JSONDecodeError as error:
                 self._save_failed_response(response_payload)
@@ -133,8 +138,6 @@ class AnthropicStructuredLetterModel(GeminiStructuredLetterModel):
             return draft
 
     def _request_payload(self, prompt: PromptBundle) -> dict[str, Any]:
-        from ml.agent.certified_letter.gemini import LETTER_DRAFT_SCHEMA
-
         return {
             "systemInstruction": {"parts": [{"text": prompt.system}]},
             "contents": [{"role": "user", "parts": [{"text": prompt.user}]}],

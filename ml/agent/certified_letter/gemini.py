@@ -21,12 +21,15 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import quote
 from urllib.request import Request, urlopen
 
+from ml.agent.certified_letter.draft_format import (
+    LETTER_DRAFT_SCHEMA,
+    parse_letter_draft,
+)
 from ml.agent.certified_letter.prompts import PromptBundle
 from ml.agent.certified_letter.scope import build_scope_prompt
 from ml.agent.certified_letter.state import (
     CertifiedLetterScopeDecision,
     ContractPartyRole,
-    DraftPartyData,
     LetterDraftData,
     ScopeClassification,
 )
@@ -39,67 +42,6 @@ DEFAULT_MAX_OUTPUT_TOKENS = 4096
 SCOPE_MAX_OUTPUT_TOKENS = 64
 MODEL_PRICING_USD_PER_MILLION = {
     "gemini-3.5-flash-lite": (0.30, 2.50),
-}
-
-PARTY_SCHEMA = {
-    "type": "object",
-    "properties": {
-        "name": {"type": "string", "description": "계약 입력에 있는 당사자 이름"},
-        "address": {
-            "type": ["string", "null"],
-            "description": "계약 입력에 있는 송달 주소 또는 null",
-        },
-        "detail_address": {
-            "type": ["string", "null"],
-            "description": "계약 입력에 있는 상세 주소 또는 null",
-        },
-    },
-    "required": ["name", "address", "detail_address"],
-    "additionalProperties": False,
-}
-
-LETTER_DRAFT_SCHEMA = {
-    "type": "object",
-    "properties": {
-        "title": {
-            "type": "string",
-            "description": "내용증명 문서 제목",
-        },
-        "sender": PARTY_SCHEMA,
-        "recipient": PARTY_SCHEMA,
-        "body": {
-            "type": "string",
-            "description": "문단 구분을 보존한 내용증명 본문",
-        },
-        "strategy_summary": {
-            "type": "string",
-            "description": "사용자의 목적과 확인된 사실을 초안에 어떻게 반영했는지 설명하는 2~3문장의 작성 방향",
-        },
-        "follow_up_actions": {
-            "type": "array",
-            "items": {"type": "string"},
-            "minItems": 3,
-            "maxItems": 3,
-            "description": "발송 전 확인, 발송 및 기록 보관, 기한 경과 후 대응 순서의 내용 3개",
-        },
-        "used_statute_source_ids": {
-            "type": "array",
-            "items": {"type": "string"},
-            "minItems": 0,
-            "maxItems": 3,
-            "description": "내용증명 본문 작성에 실제로 사용한 statute_evidence의 source_id",
-        },
-    },
-    "required": [
-        "title",
-        "sender",
-        "recipient",
-        "body",
-        "strategy_summary",
-        "follow_up_actions",
-        "used_statute_source_ids",
-    ],
-    "additionalProperties": False,
 }
 
 SCOPE_CLASSIFICATION_SCHEMA = {
@@ -196,7 +138,7 @@ class GeminiStructuredLetterModel:
             response_payload = self._post_json(request_payload)
             usage = self._extract_usage(response_payload)
             parsed = json.loads(self._extract_text(response_payload))
-            draft = self._parse_draft(parsed)
+            draft = parse_letter_draft(parsed, provider="Gemini")
         except Exception as error:
             self._record_usage(
                 prompt,
@@ -324,47 +266,6 @@ class GeminiStructuredLetterModel:
             "total_tokens": total_tokens,
         }
 
-    @classmethod
-    def _parse_draft(cls, value: Any) -> LetterDraftData:
-        if not isinstance(value, dict):
-            raise ValueError("Gemini 내용증명 응답은 객체여야 합니다.")
-        expected_keys = {
-            "title",
-            "sender",
-            "recipient",
-            "body",
-            "strategy_summary",
-            "follow_up_actions",
-            "used_statute_source_ids",
-        }
-        if set(value) != expected_keys:
-            raise ValueError("Gemini 내용증명 응답 필드가 스키마와 일치하지 않습니다.")
-        return LetterDraftData(
-            title=cls._required_text(value["title"], "title", maximum=200),
-            sender=cls._parse_party(value["sender"], "sender"),
-            recipient=cls._parse_party(value["recipient"], "recipient"),
-            body=cls._required_text(value["body"], "body", maximum=12_000),
-            strategy_summary=cls._required_text(
-                value["strategy_summary"],
-                "strategy_summary",
-                maximum=2_000,
-            ),
-            follow_up_actions=cls._string_tuple(
-                value["follow_up_actions"],
-                "follow_up_actions",
-            ),
-            used_statute_source_ids=cls._source_id_tuple(
-                value["used_statute_source_ids"]
-            ),
-        )
-
-    @classmethod
-    def _source_id_tuple(cls, value: Any) -> tuple[str, ...]:
-        source_ids = cls._string_tuple(value, "used_statute_source_ids")
-        if len(source_ids) > 3 or len(set(source_ids)) != len(source_ids):
-            raise ValueError("Gemini used_statute_source_ids가 올바르지 않습니다.")
-        return source_ids
-
     @staticmethod
     def _parse_scope_classification(value: Any) -> ScopeClassification:
         if not isinstance(value, dict) or set(value) != {
@@ -396,47 +297,6 @@ class GeminiStructuredLetterModel:
             decision=decision,
             missing_fields=tuple(missing_fields),
         )
-
-    @classmethod
-    def _parse_party(cls, value: Any, field: str) -> DraftPartyData:
-        if not isinstance(value, dict) or set(value) != {
-            "name",
-            "address",
-            "detail_address",
-        }:
-            raise ValueError(f"Gemini {field} 필드가 올바르지 않습니다.")
-        detail_address = value["detail_address"]
-        if detail_address is not None:
-            detail_address = cls._required_text(
-                detail_address,
-                f"{field}.detail_address",
-                maximum=300,
-            )
-        address = value["address"]
-        if address is not None:
-            address = cls._required_text(address, f"{field}.address", maximum=300)
-        return DraftPartyData(
-            name=cls._required_text(value["name"], f"{field}.name", maximum=100),
-            address=address,
-            detail_address=detail_address,
-        )
-
-    @classmethod
-    def _string_tuple(cls, value: Any, field: str) -> tuple[str, ...]:
-        if not isinstance(value, list) or len(value) > 8:
-            raise ValueError(f"Gemini {field} 필드가 올바르지 않습니다.")
-        return tuple(
-            cls._required_text(item, field, maximum=500) for item in value
-        )
-
-    @staticmethod
-    def _required_text(value: Any, field: str, *, maximum: int) -> str:
-        if not isinstance(value, str):
-            raise ValueError(f"Gemini {field} 필드는 문자열이어야 합니다.")
-        normalized = value.strip()
-        if not normalized or len(normalized) > maximum:
-            raise ValueError(f"Gemini {field} 필드 길이가 올바르지 않습니다.")
-        return normalized
 
     def _record_usage(
         self,
