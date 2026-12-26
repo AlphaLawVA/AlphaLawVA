@@ -24,7 +24,15 @@ const purposeExample = "예: 계약 종료 후 보증금 전액을 반환받고 
 const factsExample =
   "예: 계약서에 기재된 종료일이 지났지만 보증금을 돌려받지 못했습니다. 임대인에게 반환을 요청했지만 아직 지급되지 않았습니다.";
 
-/** 빠진 입력이 있으면 안내 문구를, 없으면 빈 문자열을 돌려준다. */
+/** 사용자 기기 기준 오늘 날짜. 날짜 입력칸의 값과 같은 YYYY-MM-DD 형식이라 문자열로 비교할 수 있다. */
+function todayInputValue() {
+  const now = new Date();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${now.getFullYear()}-${month}-${day}`;
+}
+
+/** 빠지거나 잘못된 입력이 있으면 안내 문구를, 없으면 빈 문자열을 돌려준다. */
 export function findRequestError({ deadlineMode, purpose, requestedDeadline }: LetterRequestForm) {
   if (purpose.trim().length < 2) {
     return "내용증명으로 달성하려는 목적을 조금 더 구체적으로 적어주세요.";
@@ -34,6 +42,9 @@ export function findRequestError({ deadlineMode, purpose, requestedDeadline }: L
   }
   if (deadlineMode === "date" && !requestedDeadline) {
     return "상대방에게 요구할 이행 기한을 선택해 주세요.";
+  }
+  if (deadlineMode === "date" && requestedDeadline < todayInputValue()) {
+    return "이미 지난 날짜는 이행 기한으로 정할 수 없습니다. 오늘 또는 그 이후 날짜를 선택해 주세요.";
   }
   return "";
 }
@@ -109,6 +120,7 @@ export function RequestStage({ contractType, error, form, onBack, onChange, onCl
               <input
                 aria-describedby="requested-deadline-guide"
                 id="requested-deadline"
+                min={todayInputValue()}
                 type="date"
                 value={requestedDeadline}
                 onChange={(event) => changeDeadline({ requestedDeadline: event.target.value })}
