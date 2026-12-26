@@ -26,7 +26,6 @@ load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
 
 from api.error_handlers import register_error_handlers
 from api.routers import (
@@ -96,12 +95,6 @@ from api.services.supabase_auth import (
 )
 
 
-PRECEDENT_DEMO_PATH = (
-    Path(__file__).resolve().parent / "static" / "precedent_search_demo.html"
-)
-CERTIFIED_LETTER_DEMO_PATH = (
-    Path(__file__).resolve().parent / "static" / "certified_letter_demo.html"
-)
 DEFAULT_CORS_ORIGINS = "http://localhost:3000,http://127.0.0.1:3000"
 
 
@@ -228,14 +221,6 @@ def create_app(
     @app.get("/health", tags=["health"])
     def health() -> dict[str, str]:
         return {"status": "ok", "service": "AlphaLawVA"}
-
-    @app.get("/demo/precedent-search", include_in_schema=False)
-    def precedent_search_demo() -> FileResponse:
-        return FileResponse(PRECEDENT_DEMO_PATH)
-
-    @app.get("/demo/certified-letter", include_in_schema=False)
-    def certified_letter_demo() -> FileResponse:
-        return FileResponse(CERTIFIED_LETTER_DEMO_PATH)
 
     return app
 
