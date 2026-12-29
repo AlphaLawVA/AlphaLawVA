@@ -1,8 +1,12 @@
-# AlphaLawVA
+<h1 align="center">
+  <img src="docs/images/logo-white-3d.webp" alt="AlphaLawVA" width="600">
+</h1>
 
-**부동산 계약이 처음인 20~30대를 위한 AI 법률 파트너**
+<p align="center"><strong>부동산 계약이 처음인 20~30대를 위한 AI 법률 파트너</strong></p>
 
-[![Python CI](https://github.com/AlphaLawVA/AlphaLawVA/actions/workflows/python-ci.yml/badge.svg)](https://github.com/AlphaLawVA/AlphaLawVA/actions/workflows/python-ci.yml)
+<p align="center">
+  <a href="https://github.com/AlphaLawVA/AlphaLawVA/actions/workflows/python-ci.yml"><img src="https://github.com/AlphaLawVA/AlphaLawVA/actions/workflows/python-ci.yml/badge.svg" alt="Python CI"></a>
+</p>
 
 계약서와 등기사항전부증명서를 읽어 확인할 점을 짚어 주고, 특약과 내용증명 초안을 쓰고, 내 상황과 비슷한 판례를 찾아 줍니다. 관련 법령을 검색해 답의 근거로 쓰고, 비슷한 판례를 참고 자료로 함께 보여 줍니다.
 
@@ -148,6 +152,20 @@ Recall@3은 정답 조문 중 상위 3개 안에 들어온 비율입니다.
 | **임베딩과 벡터 DB** | BGE-M3로 임베딩해 ChromaDB 구축 | BGE-M3로 임베딩해 ChromaDB 구축 |
 
 **개인정보:** OCR 글자에서 주민등록번호, 전화번호, 계좌번호를 가립니다. 올린 파일은 OCR 뒤에 지우고, 확정한 계약 정보는 AES-256-GCM으로 암호화해 저장합니다.
+
+## 포스터와 로고
+
+프로젝트 전체를 한 장으로 정리한 포스터입니다. 누르면 크게 볼 수 있습니다. 만든 당시 기준이라 일부 수치는 본문과 조금 다를 수 있습니다.
+
+<p align="center">
+  <a href="docs/images/poster.webp"><img src="docs/images/poster.webp" alt="AlphaLawVA의 기능별 작동 흐름, 데이터, 모델 비교, 기술 구조와 발전 계획을 정리한 포스터" width="720"></a>
+</p>
+
+로고는 집 모양의 A로 부동산 서비스임을 나타냅니다.
+
+| 기본형 | 입체형: 남색 | 입체형: 흰색 |
+|:---:|:---:|:---:|
+| <img src="docs/images/logo-white.webp" alt="남색 바탕의 흰색 기본 로고" width="260"> | <img src="docs/images/logo-navy-3d.webp" alt="흰 바탕의 남색 입체 로고" width="260"> | <img src="docs/images/logo-white-3d.webp" alt="남색 바탕의 흰색 입체 로고" width="260"> |
 
 ## 시작하기
 
