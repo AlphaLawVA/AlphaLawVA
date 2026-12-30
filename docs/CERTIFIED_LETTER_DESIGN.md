@@ -253,9 +253,9 @@ Stage 2 runtime configuration uses the following provisional alpha choices:
 - statute ranking: retrieve 10 BGE-M3 candidates, keep candidates with dense
   similarity at least 0.35, rerank them with local `kure-reranker-nano`, and
   return at most 3 statutes;
-- precedent ranking: search only the versioned real-estate allowlist,
-  apply local `kure-reranker-nano` without a dense similarity cutoff, and return
-  at most 3 similar precedents;
+- precedent ranking: retrieve candidates with BGE-M3, rerank them with local
+  `kure-reranker-nano` without a dense similarity cutoff, and return at most
+  3 related precedents for reference;
 - model loading: one shared BGE-M3 encoder instance for statute and precedent
   queries, while identical KURE configurations share one lazily loaded model
   across contract review, special-clause generation, and certified letters.
