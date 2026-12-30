@@ -23,7 +23,7 @@ Document AI 원문 JSON은 이 저장소에 넣지 않는다.
    인증 파일과 토큰을 채팅, Git, 로그에 넣지 않는다.
 
 ```powershell
-.venv/Scripts/python.exe -m ml.document_processing.contracts.document_ai_live --pdf C:/Users/oes05/Downloads/전세_손글씨_01.pdf --contract-type jeonse --project 612326834377 --location us --processor 516e31deb9cf1b4c --version pretrained-ocr-v2.1-2024-08-07 --synthetic-only
+.venv/Scripts/python.exe -m ml.document_processing.contracts.document_ai_live --pdf "<PDF 경로>" --contract-type jeonse --project "<프로젝트 번호>" --location us --processor "<프로세서 ID>" --version pretrained-ocr-v2.1-2024-08-07 --synthetic-only
 ```
 
 이는 사전 확인 명령이다. 실제 실행은 **승인 후에만** `--execute-approved`와

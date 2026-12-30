@@ -3,12 +3,26 @@
 This document defines AlphaLawVA's legal AI output, RAG, prompt, model
 comparison, embedding comparison, and evaluation rules.
 
-## Model Candidates
+## Model Decisions
 
-LLM candidates by role:
+LLMs by role:
 
-- User-facing generation and agent responses: Claude or GPT-4o, TBD after testing
-- Offline filtering and classification: local LLM candidate, TBD
+- User-facing generation (contract review analysis, special clauses, certified
+  letters, and precedent similarity explanations): `gpt-6.1-terra`. The
+  comparison for contract review and special clauses is in
+  `docs/RAG_MODEL_COMPARISON.md`.
+- Input scope classification (precedent search, special clauses, and certified
+  letters): `gemini-3.5-flash-lite`
+- Offline precedent relevance classification: Gemini Flash-Lite models by
+  default, with a local LLM through Ollama as an option
+
+Reranker decision:
+
+- `KURE-Reranker-nano` reranks statutes and related precedents in contract
+  review, special-clause generation, and certified-letter generation.
+- The precedent search page uses BGE-M3 vector search order without a reranker.
+- Comparison records: `docs/RAG_MODEL_COMPARISON.md` for statutes and
+  `ml/evaluation/precedents/results/` for precedents.
 
 Statute embedding decision:
 
@@ -19,8 +33,15 @@ Statute embedding decision:
   same 50-question evaluation, paragraph-child/article-parent retrieval lowered
   Recall@10 from 61.53% to 55.53% for BGE-M3 and from 60.53% to 53.01% for
   KURE-v1, without improving critical-question completeness.
-- The decision applies to statute retrieval only. Precedent retrieval requires
-  a separate comparison because its document and query characteristics differ.
+- The decision applies to statute retrieval only. Precedents were evaluated
+  separately because their document and query characteristics differ.
+
+Precedent retrieval decision:
+
+- `BGE-M3` vector search is used over 24,267 chunks built from court reasoning
+  and generated summaries.
+- BM25 hybrid search was tested but not adopted. See
+  `ml/evaluation/precedents/results/precedent_bm25_hybrid_v01_90q_20261113/report.md`.
 
 Do not lock in a model, embedding model, vector DB strategy, prompt, retrieval
 strategy, or chunking strategy as a final decision without comparison results.
@@ -67,7 +88,7 @@ are product requirements.
 ## Change Documentation
 
 When RAG, model, prompt, retrieval behavior, or evaluation behavior changes,
-include the following in the completion report or `CHANGES.md`:
+include the following in the completion report or pull request description:
 
 - Prompt changes
 - Retrieval behavior changes

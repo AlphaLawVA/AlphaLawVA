@@ -247,23 +247,24 @@ Stage 2 runtime configuration uses the following provisional alpha choices:
 
 - scope classification: `gemini-3.5-flash-lite` with temperature 0, minimal
   thinking, a 64-token limit, and a three-value structured JSON decision;
-- generation: the same `gemini-3.5-flash-lite` adapter and shared session cost
-  guard, with Claude remaining the intended production candidate;
+- generation: `gpt-6.1-terra` through a separate OpenAI adapter with its own
+  session cost guard. `CERTIFIED_LETTER_GENERATION_PROVIDER=anthropic` switches
+  generation to Claude;
 - statute ranking: retrieve 10 BGE-M3 candidates, keep candidates with dense
   similarity at least 0.35, rerank them with local `kure-reranker-nano`, and
   return at most 3 statutes;
-- precedent ranking: search only the versioned 691-case real-estate allowlist,
+- precedent ranking: search only the versioned real-estate allowlist,
   apply local `kure-reranker-nano` without a dense similarity cutoff, and return
   at most 3 similar precedents;
 - model loading: one shared BGE-M3 encoder instance for statute and precedent
   queries, while identical KURE configurations share one lazily loaded model
   across contract review, special-clause generation, and certified letters.
 
-The Gemini adapter records model, prompt version, token usage, retries, result
+The model adapters record model, prompt version, token usage, retries, result
 status, and estimated cost without storing the raw prompt, request, or draft.
-Setting `CERTIFIED_LETTER_GENERATION_ENABLED=false` or omitting
-`GEMINI_API_KEY` keeps the endpoint unavailable instead of returning a mock
-draft.
+Setting `CERTIFIED_LETTER_GENERATION_ENABLED=false`, or omitting `GEMINI_API_KEY`
+or the API key of the selected generation provider, keeps the endpoint
+unavailable instead of returning a mock draft.
 
 Stage 4 completes the existing-retriever integration without an LLM query
 expander. Search queries combine the redacted purpose and facts with contract
@@ -353,12 +354,13 @@ until completion. The result screen renders the generated document, strategy,
 follow-up actions, a frontend-owned fixed draft notice, cited statute evidence,
 and similar precedents. The compatible `warnings` response field remains empty.
 
-The following parts remain demo or alpha-only behavior:
+An uploaded contract is read by the contract OCR API, and the user confirms the
+extracted values before drafting. A built-in sample contract is also available.
+Logged-in users can save a generated result to MySQL and reopen it in My Page.
 
-- contract upload, OCR progress, and extracted contract values use the frontend
-  sample snapshot until the separate OCR branch is integrated;
-- draft jobs are stored in process memory and are lost when the API restarts;
-- generated results are not yet saved to the user's MySQL result storage; and
+The following parts remain alpha-only behavior:
+
+- draft jobs are stored in process memory and are lost when the API restarts; and
 - legal output remains a review-required draft rather than a send-ready legal
   conclusion.
 
@@ -406,8 +408,8 @@ system failures disguised as successful drafts.
 
 ## Deferred Scope
 
-- authentication and per-user authorization;
-- MySQL persistence;
+- binding in-progress generation jobs to an authenticated user;
+- persistent storage for in-progress generation jobs;
 - Redis, Celery, or another distributed job queue;
 - unrestricted ReAct loops;
 - final Neo4j integration;
