@@ -273,8 +273,8 @@ Use a different rollback command if the actual change requires it.
 
 ## Change Documentation
 
-For non-trivial changes or before push, create or update `CHANGES.md` if the
-user asks for a push-ready summary.
+For non-trivial changes or before push, write a summary in the pull request
+description if the user asks for a push-ready summary.
 
 Include a table covering:
 

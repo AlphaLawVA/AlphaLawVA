@@ -7,7 +7,7 @@
 ## 실행
 
 ```powershell
-.venv/Scripts/python.exe -m ml.document_processing.contracts.lease_pipeline --ocr-json C:/Users/oes05/Downloads/jeonse_document.json --contract-type jeonse --synthetic-only --output output/document_processing/lease_pipeline_v01/jeonse.json
+.venv/Scripts/python.exe -m ml.document_processing.contracts.lease_pipeline --ocr-json "<OCR 결과 JSON 경로>" --contract-type jeonse --synthetic-only --output output/document_processing/lease_pipeline_v01/jeonse.json
 ```
 
 월세는 contract-type을 monthly_rent, 매매는 sale로 바꾸고 해당 JSON을 지정한다.

@@ -10,14 +10,13 @@ Implemented:
 
 - Supabase email/password authentication and browser sessions
 - Supabase access-token verification in FastAPI
-- Certified-letter result save, list, and detail APIs
+- Certified-letter result save, list, detail, and delete APIs
+- Contract-review and special-clause result save, list, detail, and delete APIs
 - Precedent favorite create, list, detail, explanation update, and delete APIs
-- My Page list and detail UI for the two implemented user features
+- My Page list and detail UI for all saved results and precedent favorites
 
 Pending:
 
-- Contract-review result persistence
-- Special-clause result persistence
 - Account deletion, email change, and password reset UX
 - Production database migrations, backups, monitoring, and retention policy
 
@@ -46,6 +45,14 @@ committed files, screenshots, or logs.
 The save endpoint accepts only `draft_id`. FastAPI loads the completed job and
 stores its server-generated result instead of trusting result JSON supplied by
 the browser.
+
+### `generation_results`
+
+- One row per user, result kind, and source
+  (`UNIQUE(user_id, kind, source_id)`)
+- `kind` separates contract-review and special-clause results
+- Columns for result ID, user ID, kind, source ID, title, and timestamps
+- Full generated result stored as JSON
 
 ### `precedent_favorites`
 
@@ -98,5 +105,3 @@ All routes below require a valid Supabase bearer token.
 - Generated payloads can contain personal contract information. Production
   work still needs an explicit masking/encryption, retention, deletion, backup,
   and access-audit policy.
-- My Page currently shows placeholders for teammate-owned contract-review and
-  special-clause results until their final response shapes are integrated.
